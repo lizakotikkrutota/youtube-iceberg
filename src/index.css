@@ -1,0 +1,503 @@
+/* YouTube Айсберг — стили по DESIGN.md (версия 8). Тёмной темы нет. */
+:root {
+  --ocean: #0e3358; /* фон страницы: тёмно-синий океан */
+  --ocean-wave: #245e91; /* гребни волн */
+  --ocean-foam: #3c7db4; /* блик на гребне */
+  --ice-top: #b4f7ff;   /* верхняя грань, светлые грани пика */
+  --ice-shine: #ffffff; /* снег и блики */
+  --ice-bar: #5cecff;   /* полоса с логотипом, подвал */
+  --ice-body: #00d2f2;  /* тело айсберга над водой */
+  --ice-side: #00a8e0;  /* боковая грань */
+  --ice-deep: #24577f;  /* рамки и тени интерфейса */
+  --sea-light: #0ab4ec; /* подводная часть: полосы-грани от светлых к тёмным */
+  --sea: #0a94da;
+  --sea-dark: #0074bc;
+  --sea-deep: #005a9c;
+  --snow: #fffdf7;
+  --lavender-light: #f5f0fe;
+  --orange: #f28c28;
+  --yellow: #ffd23f;
+  --yellow-hover: #ffdd66;
+  --ink: #1e3449;
+  --ink-soft: #5a7088;
+  --star-off: #d7e3ec;
+  --tomato: #c23f22;
+
+  --depth: 24px; /* глубина верхней и боковой граней */
+  --font-pixel: 'Tiny5', 'Pixelify Sans', monospace;
+  --font-text: 'Rubik', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  color-scheme: light;
+  font-family: var(--font-text);
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  /* Океан: тёмно-синий фон с короткими пиксельными гребнями волн по всему экрану */
+  background-color: var(--ocean);
+  background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='72' shape-rendering='crispEdges'><g fill='%23245E91'><rect x='16' y='12' width='16' height='4'/><rect x='8' y='16' width='8' height='4'/><rect x='32' y='16' width='8' height='4'/><rect x='76' y='48' width='16' height='4'/><rect x='68' y='52' width='8' height='4'/><rect x='92' y='52' width='8' height='4'/></g><g fill='%233C7DB4'><rect x='20' y='12' width='4' height='4'/><rect x='80' y='48' width='4' height='4'/></g></svg>");
+  background-size: 120px 72px;
+  background-attachment: fixed;
+}
+
+
+
+
+
+h1, h2, h3, p { margin: 0; }
+a { color: inherit; }
+input, textarea, button { font: inherit; color: inherit; }
+
+:focus-visible {
+  outline: 3px solid var(--orange);
+  outline-offset: 2px;
+}
+
+/* ---------- Айсберг ---------- */
+/* Обёртка во всю ширину окна: обрезает боковые волны, чтобы не было горизонтальной прокрутки */
+.screen { overflow-x: clip; }
+
+.page {
+  max-width: calc(960px + 32px);
+  margin: 0 auto;
+  padding: 116px calc(16px + var(--depth)) calc(40px + 180px) 16px;
+}
+
+.iceberg { position: relative; }
+
+.iceberg__top {
+  position: absolute;
+  top: calc(-1 * var(--depth));
+  left: 0;
+  right: calc(-1 * var(--depth));
+  height: var(--depth);
+  background-color: var(--ice-top);
+  background-image: repeating-linear-gradient(90deg, transparent 0 60px, var(--ice-shine) 60px 84px);
+  clip-path: polygon(var(--depth) 0, 100% 0, calc(100% - var(--depth)) 100%, 0 100%);
+}
+
+.iceberg__side {
+  position: absolute;
+  top: calc(-1 * var(--depth));
+  right: calc(-1 * var(--depth));
+  width: var(--depth);
+  bottom: 0;
+  background: var(--ice-side);
+  clip-path: polygon(0 var(--depth), 100% 0, 100% calc(100% - var(--depth)), 0 100%);
+}
+
+.iceberg__peak,
+.iceberg__seal,
+.iceberg__computer {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+}
+.iceberg__peak { width: 144px; height: 84px; left: 10px; top: -98px; }
+.iceberg__seal { width: 88px; height: 36px; left: 170px; top: -42px; }
+.iceberg__computer { width: 48px; height: 48px; right: 64px; top: -60px; }
+
+.iceberg__front { position: relative; background: var(--ice-body); }
+.iceberg__edge { height: 8px; background: var(--ice-shine); border-bottom: 4px solid var(--ice-top); }
+.iceberg__bar {
+  background: var(--ice-bar);
+  border-bottom: 3px solid var(--ice-side);
+  padding: 12px 24px;
+}
+.iceberg__body { display: block; padding: 24px; }
+.iceberg__foot { height: 14px; background: var(--ice-bar); border-top: 3px solid var(--ice-side); }
+
+/* Линия воды: белый пунктир под подвалом, строго по ширине айсберга (с боковой гранью) */
+.iceberg__water {
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  left: 0;
+  right: calc(-1 * var(--depth));
+  height: 4px;
+  margin-top: -2px;
+  background: repeating-linear-gradient(90deg,
+    var(--ice-shine) 0 96px, transparent 96px 108px,
+    var(--ice-shine) 108px 132px, transparent 132px 144px);
+  pointer-events: none;
+}
+
+/* Большие закрученные волны по бокам айсберга, на расстоянии от него, обе гребнем вправо.
+   Левая — выше, на уровне надписи «НОВОЕ ВИДЕО»; правая — ниже, низом на уровне
+   конца карточки в библиотеке (у нижнего края тела айсберга).
+   Качаются рывками по 4px, пена мигает двумя кадрами; на узких экранах скрыты. */
+.side-wave {
+  /* расстояние от айсберга: 32–56px; ширина волны — сколько помещается сбоку, от 100 до 200px
+     (место сбоку = (окно − 992px) / 2 + 16px, справа ещё минус боковая грань) */
+  --wave-gap: clamp(32px, 3.5vw, 56px);
+  --wave-w: clamp(100px, calc((100vw - 992px) / 2 + 16px - var(--depth) - var(--wave-gap) - 8px), 200px);
+  --wave-h: calc(var(--wave-w) * 26 / 40);
+  position: absolute;
+  width: var(--wave-w);
+  height: var(--wave-h);
+  pointer-events: none;
+  animation: side-wave-bob 3s steps(1, end) infinite;
+}
+.side-wave--left { top: 84px; left: calc(-1 * var(--wave-w) - var(--wave-gap)); }
+.side-wave--right {
+  top: calc(100% - 38px - var(--wave-h));
+  right: calc(-1 * var(--wave-w) - var(--wave-gap) - var(--depth));
+  animation-delay: -1.5s;
+}
+.side-wave .foam { animation: foam-flicker 1.2s steps(1, end) infinite; }
+.side-wave .foam--b { animation-delay: -0.6s; }
+.side-wave--right .foam { animation-delay: -0.3s; }
+.side-wave--right .foam--b { animation-delay: -0.9s; }
+
+@keyframes side-wave-bob {
+  0%   { transform: translateY(0); }
+  25%  { transform: translateY(-4px); }
+  50%  { transform: translateY(-8px); }
+  75%  { transform: translateY(-4px); }
+  100% { transform: translateY(0); }
+}
+@keyframes foam-flicker {
+  0%  { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+/* Острый ступенчатый низ: подводная часть сужается к острию левее центра */
+.iceberg__tip {
+  --tip-h: 180px;
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: calc(-1 * var(--depth));
+  height: var(--tip-h);
+  background: linear-gradient(90deg,
+    var(--sea-deep) 0 5%, var(--sea-dark) 5% 13%, var(--sea) 13% 21%, var(--sea-light) 21% 26%,
+    var(--sea) 26% 33%, var(--sea-dark) 33% 40%, var(--sea-light) 40% 47%, var(--sea) 47% 57%,
+    var(--sea-light) 57% 62%, var(--sea) 62% 74%, var(--sea-dark) 74% 88%, var(--sea-deep) 88% 100%);
+  clip-path: polygon(0 0, 0.0% 8.3%, 3.3% 8.3%, 3.3% 16.7%, 6.7% 16.7%, 6.7% 25.0%, 10.0% 25.0%, 10.0% 33.3%, 13.3% 33.3%, 13.3% 41.7%, 16.7% 41.7%, 16.7% 50.0%, 20.0% 50.0%, 20.0% 58.3%, 23.3% 58.3%, 23.3% 66.7%, 26.7% 66.7%, 26.7% 75.0%, 30.0% 75.0%, 30.0% 83.3%, 33.3% 83.3%, 33.3% 91.7%, 36.7% 91.7%, 36.7% 100.0%, 40.0% 100.0%, 40.0% 91.7%, 45.0% 91.7%, 45.0% 83.3%, 50.0% 83.3%, 50.0% 75.0%, 55.0% 75.0%, 55.0% 66.7%, 60.0% 66.7%, 60.0% 58.3%, 65.0% 58.3%, 65.0% 50.0%, 70.0% 50.0%, 70.0% 41.7%, 75.0% 41.7%, 75.0% 33.3%, 80.0% 33.3%, 80.0% 25.0%, 85.0% 25.0%, 85.0% 16.7%, 90.0% 16.7%, 90.0% 8.3%, 95.0% 8.3%, 95.0% 0.0%, 100.0% 0.0%);
+}
+
+/* ---------- Логотип и строка ссылки ---------- */
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  font-family: var(--font-pixel);
+  font-weight: 400;
+  font-size: 24px;
+  line-height: 1.2;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.logo__icon { width: 28px; height: 28px; flex: none; }
+
+/* Верхний ряд полосы: логотип слева, имя и «ВЫЙТИ» справа */
+.bar-top { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.bar-top .logo { margin-bottom: 0; }
+.logo--solo { margin-bottom: 0; }
+.user-box { display: flex; align-items: center; gap: 10px; min-width: 0; margin-left: auto; }
+.user-box__name { font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 16ch; }
+.btn--small { min-height: 36px; padding: 6px 12px; font-size: 13px; }
+
+/* ---------- Экран входа ---------- */
+/* плашка «ВХОД» и панель — по центру айсберга */
+.login-wrap { max-width: 420px; margin: 8px auto 16px; display: flex; flex-direction: column; align-items: center; }
+.login { width: 100%; }
+.login__error { margin: 0 0 16px; }
+.login__actions { display: flex; justify-content: flex-end; }
+.login__hint { margin-top: 14px; font-size: 13px; }
+
+.url-input {
+  padding: 12px 16px 16px;
+  border: 3px solid var(--ice-deep);
+  background: var(--snow);
+  box-shadow: 3px 3px 0 var(--ice-deep);
+}
+.url-input__label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-family: var(--font-pixel);
+  font-size: 15px;
+  line-height: 1.2;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+/* пиксельный треугольник «▸» — декоративный, читалки его не видят */
+.url-input__label::before {
+  content: '';
+  width: 6px;
+  height: 8px;
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.url-input__row { display: flex; align-items: flex-start; gap: 8px; }
+.url-input__field { flex: 1; min-width: 0; }
+
+/* ---------- Поля ---------- */
+.input {
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: 2px solid var(--ice-deep);
+  border-radius: 0;
+  background: var(--snow);
+  font-family: var(--font-text);
+  font-size: 16px;
+}
+.input::placeholder { color: var(--ink-soft); }
+.input--area { height: auto; min-height: 12em; padding: 10px 12px; resize: vertical; line-height: 1.55; }
+
+.field { display: grid; gap: 6px; margin-bottom: 20px; }
+.field__label { font-size: 14px; font-weight: 500; }
+
+/* ---------- Кнопки ---------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: auto;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 2px solid var(--ice-deep);
+  border-radius: 0;
+  background: var(--snow);
+  box-shadow: 3px 3px 0 var(--ice-deep);
+  color: var(--ink);
+  font-family: var(--font-pixel);
+  font-size: 15px;
+  line-height: 1.1;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.08s, box-shadow 0.08s, background-color 0.08s;
+}
+.btn:active:not(:disabled) { transform: translate(3px, 3px); box-shadow: none; }
+.btn--primary { background: var(--yellow); }
+.btn--primary:hover:not(:disabled) { background: var(--yellow-hover); }
+.btn--secondary:hover { background: var(--ice-shine); }
+.btn--danger { color: var(--tomato); border-color: var(--tomato); box-shadow: 3px 3px 0 var(--tomato); }
+.btn--danger:hover { background: #fff3ef; }
+.btn:disabled {
+  background: var(--star-off);
+  box-shadow: none;
+  color: var(--ink-soft);
+  cursor: not-allowed;
+}
+
+/* ---------- Плашки и сообщения ---------- */
+.plaque {
+  display: inline-block;
+  margin-bottom: 16px;
+  padding: 4px 14px;
+  border: 3px solid var(--ice-deep);
+  background: var(--lavender-light);
+  box-shadow: 3px 3px 0 var(--ice-deep);
+  font-family: var(--font-pixel);
+  font-weight: 400;
+  font-size: 18px;
+  line-height: 1.3;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.notice {
+  padding: 12px 14px;
+  border: 3px solid var(--ice-deep);
+  background: var(--snow);
+}
+.notice--error { margin-top: 10px; padding: 8px 12px; border-width: 2px; border-color: var(--tomato); color: var(--tomato); font-size: 14px; }
+
+.muted { color: var(--ink-soft); }
+.error { color: var(--tomato); margin-bottom: 12px; }
+.hint { margin-top: 10px; font-size: 14px; text-align: right; }
+
+/* ---------- Библиотека ---------- */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 16px;
+}
+
+.card {
+  display: block;
+  background: var(--snow);
+  border: 3px solid var(--ice-deep);
+  box-shadow: 3px 3px 0 var(--ice-deep);
+  color: inherit;
+  text-decoration: none;
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+.card:hover { transform: translateY(-2px); box-shadow: 3px 5px 0 var(--ice-deep); }
+.card__thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: var(--ice-bar);
+  border-bottom: 2px solid var(--ice-deep);
+}
+.card__body { padding: 10px 12px 12px; display: grid; gap: 4px; }
+.card__title {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.card__date { font-size: 13px; color: var(--ink-soft); }
+
+/* ---------- Звёзды ---------- */
+.stars { display: flex; align-items: center; }
+.stars--sm { gap: 2px; }
+.stars--md { gap: 4px; }
+.star { display: block; }
+.stars--sm .star { width: 16px; height: 16px; }
+.stars--md .star { width: 32px; height: 32px; }
+.stars__body { display: flex; line-height: 0; }
+/* Mantine Rating: фокус с клавиатуры на звезде */
+.stars input:focus-visible + label { outline: 3px solid var(--orange); outline-offset: 2px; }
+
+/* ---------- Окно подтверждения (Mantine Modal) ---------- */
+.modal {
+  background: var(--snow);
+  border: 3px solid var(--ice-deep);
+  box-shadow: 6px 6px 0 var(--ice-deep);
+  color: var(--ink);
+}
+.modal__header {
+  padding: 10px 16px;
+  background: var(--ice-bar);
+  border-bottom: 3px solid var(--ice-side);
+}
+.modal__title {
+  font-family: var(--font-pixel);
+  font-size: 18px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.modal__close {
+  border: 2px solid var(--ice-deep);
+  border-radius: 0;
+  background: var(--snow);
+  color: var(--ink);
+}
+.modal__close:hover { background: var(--ice-shine); }
+.modal__body { padding: 16px; }
+.modal__actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 18px; flex-wrap: wrap; }
+
+/* ---------- Страница записи ---------- */
+.panel {
+  padding: 20px;
+  background: var(--snow);
+  border: 3px solid var(--ice-deep);
+  box-shadow: 4px 4px 0 var(--ice-deep);
+}
+.entry { display: flex; flex-wrap: wrap; gap: 20px; margin-bottom: 24px; }
+.entry__thumb {
+  width: 360px;
+  max-width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border: 3px solid var(--ice-deep);
+  background: var(--ice-bar);
+}
+.entry__meta { flex: 1; min-width: 220px; display: grid; gap: 8px; align-content: start; }
+.entry__title { font-size: 20px; font-weight: 500; line-height: 1.3; }
+
+/* ---------- Тайм-коды ---------- */
+/* Строка: ▶ [время] — [заметка] × */
+.tc-list { list-style: none; margin: 0 0 4px; padding: 0; display: grid; gap: 10px; }
+.tc-row {
+  display: grid;
+  grid-template-columns: 44px 88px auto minmax(0, 1fr) 44px;
+  align-items: start;
+  gap: 8px;
+}
+.tc-play { width: 44px; height: 44px; min-height: 44px; padding: 0; }
+/* пиксельный треугольник «▶» */
+.tc-play::before {
+  content: '';
+  width: 10px;
+  height: 14px;
+  background: var(--ink);
+  clip-path: polygon(0 0, 30% 0, 30% 14%, 60% 14%, 60% 29%, 80% 29%, 80% 43%, 100% 43%, 100% 57%, 80% 57%, 80% 71%, 60% 71%, 60% 86%, 30% 86%, 30% 100%, 0 100%);
+}
+.tc-play[data-disabled] { background: var(--star-off); box-shadow: none; cursor: default; }
+.tc-play[data-disabled]::before { background: var(--ink-soft); }
+.tc-time { padding: 0 8px; text-align: center; font-variant-numeric: tabular-nums; }
+.tc-time.is-invalid { border-color: var(--tomato); }
+.tc-dash { line-height: 44px; }
+.tc-note { min-width: 0; }
+.input--line { height: auto; min-height: 44px; padding: 9px 12px; resize: none; line-height: 1.55; }
+.tc-del {
+  width: 44px;
+  height: 44px;
+  border: 2px solid var(--ice-deep);
+  background: var(--snow);
+  color: var(--tomato);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+.tc-del:hover { background: #fff3ef; }
+.tc-row__error { grid-column: 2 / -1; color: var(--tomato); font-size: 14px; }
+
+.actions { display: flex; justify-content: flex-end; gap: 12px; }
+.actions .btn--danger { margin-right: auto; }
+
+/* ---------- Телефон ---------- */
+@media (max-width: 1239px) {
+  /* по бокам айсберга мало места — боковые волны скрыты */
+  .side-wave { display: none; }
+}
+
+@media (max-width: 600px) {
+  :root { --depth: 12px; }
+  .page { padding: 76px calc(16px + var(--depth)) calc(24px + 110px) 16px; }
+  .iceberg__tip { --tip-h: 110px; }
+  /* Две колонки карточек на телефоне */
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .card__body { padding: 8px 8px 10px; gap: 3px; }
+  .card__title { font-size: 13px; line-height: 1.3; }
+  .card__date { font-size: 12px; }
+  .stars--sm { gap: 1px; }
+  .stars--sm .star { width: 13px; height: 13px; }
+  .iceberg__peak { width: 96px; height: 56px; left: 6px; top: -62px; }
+  .iceberg__seal { width: 60px; height: 24px; left: 108px; top: -28px; }
+  .iceberg__computer { width: 32px; height: 32px; right: 28px; top: -38px; }
+  .iceberg__bar { padding: 12px 16px; }
+  .url-input { padding: 10px 12px 12px; }
+  .iceberg__body { padding: 16px; }
+  .logo { font-size: 20px; }
+  .panel { padding: 16px; }
+  .entry__thumb { width: 100%; }
+  .entry__meta { min-width: 0; }
+  /* узко: всё в одну линию «▶ время заметка ×», заметка — одна строка */
+  .tc-row { grid-template-columns: 34px 72px minmax(0, 1fr) 34px; gap: 5px; }
+  .tc-play, .tc-del { width: 34px; }
+  .tc-time { padding: 0 2px; font-size: 15px; }
+  .tc-note { padding: 0 10px; }
+  .tc-dash { display: none; }
+  .tc-row__error { grid-column: 1 / -1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .side-wave, .side-wave .foam { animation: none; }
+  .side-wave .foam--b { opacity: 0; }
+  .btn, .card { transition: none; }
+  .card:hover { transform: none; }
+  .btn:active:not(:disabled) { transform: none; }
+}
