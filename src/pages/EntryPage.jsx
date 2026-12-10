@@ -3,18 +3,44 @@ import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-r
 import { Button, Modal, Textarea, TextInput } from '@mantine/core';
 import Iceberg from '../components/Iceberg.jsx';
 import StarRating from '../components/StarRating.jsx';
-import Timecodes, { finalizeTimecodes, toRows } from '../components/Timecodes.jsx';
+import Timecodes, { finalizeTimecodes, parseTime, toRows } from '../components/Timecodes.jsx';
 import { fetchVideoInfo, thumbnailUrl, videoUrl } from '../lib/youtube.js';
 import { deleteEntry, findByVideoId, getEntry, saveEntry } from '../lib/storage.js';
 import { useUser } from '../lib/user.js';
 
 const ID_RE = /^[A-Za-z0-9_-]{11}$/;
 
-const backBar = (
-  <Button unstyled component={Link} to="/" className="btn btn--secondary">
-    ← Назад
-  </Button>
-);
+// Общий вид окон подтверждения
+const modalProps = {
+  centered: true,
+  radius: 0,
+  overlayProps: { color: '#24577F', backgroundOpacity: 0.45 },
+  closeButtonProps: { 'aria-label': 'Закрыть' },
+  classNames: {
+    content: 'modal',
+    header: 'modal__header',
+    title: 'modal__title',
+    body: 'modal__body',
+    close: 'modal__close',
+  },
+};
+
+function BackBar({ onClick }) {
+  return (
+    <Button unstyled component={Link} to="/" className="btn btn--secondary" onClick={onClick}>
+      ← Назад
+    </Button>
+  );
+}
+
+// Тайм-коды в виде для сравнения: пустые строки не считаются, «01:05» и «1:05» — одно время
+function timecodesKey(rows) {
+  return JSON.stringify(
+    rows
+      .filter((r) => r.text.trim() || r.note.trim())
+      .map((r) => [parseTime(r.text) ?? r.text.trim(), r.note])
+  );
+}
 
 export default function EntryPage() {
   const { id } = useParams();
@@ -40,6 +66,7 @@ export default function EntryPage() {
   const [infoStatus, setInfoStatus] = useState(isNew ? 'loading' : 'ok');
   const [saveError, setSaveError] = useState('');
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [leaveOpen, setLeaveOpen] = useState(false);
 
   const validNew = isNew && newVideoId && ID_RE.test(newVideoId);
   const duplicate = validNew ? findByVideoId(newVideoId, user.id) : null;
@@ -68,10 +95,23 @@ export default function EntryPage() {
 
   if (!isNew && !existing) {
     return (
-      <Iceberg bar={backBar}>
+      <Iceberg bar={<BackBar />}>
         <p className="notice">Запись не найдена. Возможно, она была удалена.</p>
       </Iceberg>
     );
+  }
+
+  // Есть ли правки, которые пропадут при уходе (подтянутое само название — не правка)
+  const hasChanges =
+    rating !== (existing?.rating || 0) ||
+    thoughts !== (existing?.thoughts || '') ||
+    timecodesKey(timecodeRows) !== timecodesKey(toRows(existing?.timecodes)) ||
+    (infoStatus === 'failed' && title.trim() !== '');
+
+  function handleBack(e) {
+    if (!hasChanges) return;
+    e.preventDefault();
+    setLeaveOpen(true);
   }
 
   function handleSave() {
@@ -107,7 +147,7 @@ export default function EntryPage() {
   }
 
   return (
-    <Iceberg bar={backBar}>
+    <Iceberg bar={<BackBar onClick={handleBack} />}>
       <section className="panel">
         <div className="entry">
           <img className="entry__thumb" src={thumbnailUrl(videoId)} alt="Обложка видео" />
@@ -200,17 +240,7 @@ export default function EntryPage() {
         opened={confirmOpen}
         onClose={() => setConfirmOpen(false)}
         title="Удалить запись?"
-        centered
-        radius={0}
-        overlayProps={{ color: '#24577F', backgroundOpacity: 0.45 }}
-        closeButtonProps={{ 'aria-label': 'Закрыть' }}
-        classNames={{
-          content: 'modal',
-          header: 'modal__header',
-          title: 'modal__title',
-          body: 'modal__body',
-          close: 'modal__close',
-        }}
+        {...modalProps}
       >
         <p>Запись удалится вместе с мыслями и тайм-кодами. Отменить будет нельзя.</p>
         <div className="modal__actions">
@@ -219,6 +249,23 @@ export default function EntryPage() {
           </Button>
           <Button unstyled type="button" className="btn btn--danger" onClick={handleDelete}>
             Удалить
+          </Button>
+        </div>
+      </Modal>
+
+      <Modal
+        opened={leaveOpen}
+        onClose={() => setLeaveOpen(false)}
+        title="Уйти без сохранения?"
+        {...modalProps}
+      >
+        <p>Изменения в этой записи не сохранятся.</p>
+        <div className="modal__actions">
+          <Button unstyled type="button" className="btn btn--secondary" onClick={() => setLeaveOpen(false)} data-autofocus>
+            Остаться
+          </Button>
+          <Button unstyled type="button" className="btn btn--danger" onClick={() => navigate('/')}>
+            Уйти
           </Button>
         </div>
       </Modal>
