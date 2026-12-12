@@ -1,113 +1,87 @@
-// Mock-авторизация: всё в браузере, без сервера и без обмена данными с внешними системами.
-// Пользователи: localStorage «yt-diary.users» — [{ id, name, salt, passwordHash, createdAt }].
-// Сессия: localStorage «yt-diary.session» — { userId, signedInAt }.
-// Пароль не хранится текстом: только SHA-256 от «соль:пароль».
+// Вход по почте и паролю через Supabase Auth.
+// Аккаунты хранит Supabase (пароль — только хешем на сервере), имя — в профиле (user_metadata.name).
+import { supabase } from './supabase.js';
 
-const USERS_KEY = 'yt-diary.users';
-const SESSION_KEY = 'yt-diary.session';
-const MOCK_DELAY_MS = 700; // имитация ответа «сервера»
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const MIN_PASSWORD = 8;
 
-function read(key, fallback) {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : fallback;
-  } catch {
-    return fallback;
+// Пользователь Supabase → то, что нужно страницам: { id, name, email }
+export function toUser(authUser) {
+  if (!authUser) return null;
+  const email = authUser.email || '';
+  const name = (authUser.user_metadata?.name || '').trim() || email.split('@')[0];
+  return { id: authUser.id, name, email };
+}
+
+// Проверка полей формы. mode: 'signin' | 'signup'. Возвращает текст ошибки или ''.
+export function validateCredentials({ mode, name = '', email, password }) {
+  if (mode === 'signup') {
+    const n = name.trim();
+    if (n.length < 2 || n.length > 30) return 'Имя — от 2 до 30 символов.';
   }
-}
-
-function write(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-    return true;
-  } catch {
-    return false;
+  if (!EMAIL_RE.test(email.trim())) return 'Проверьте адрес почты: например, name@mail.ru.';
+  if (mode === 'signup' && password.length < MIN_PASSWORD) {
+    return `Пароль — не короче ${MIN_PASSWORD} символов.`;
   }
-}
-
-function loadUsers() {
-  const list = read(USERS_KEY, []);
-  return Array.isArray(list) ? list : [];
-}
-
-function randomId() {
-  return typeof crypto !== 'undefined' && crypto.randomUUID
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-}
-
-async function hashPassword(salt, password) {
-  const text = `${salt}:${password}`;
-  if (typeof crypto !== 'undefined' && crypto.subtle) {
-    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-    return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
-  }
-  // запасной вариант для старых браузеров (только для прототипа)
-  let h = 0;
-  for (let i = 0; i < text.length; i++) h = (Math.imul(31, h) + text.charCodeAt(i)) | 0;
-  return `weak-${h}`;
-}
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const sameName = (a, b) => a.trim().toLocaleLowerCase('ru') === b.trim().toLocaleLowerCase('ru');
-
-// Текущий пользователь по сохранённой сессии или null
-export function getCurrentUser() {
-  const session = read(SESSION_KEY, null);
-  if (!session || !session.userId) return null;
-  const user = loadUsers().find((u) => u.id === session.userId);
-  return user ? { id: user.id, name: user.name } : null;
-}
-
-// Проверка полей формы. Возвращает текст ошибки или ''.
-export function validateCredentials(name, password) {
-  const n = name.trim();
-  if (n.length < 2 || n.length > 30) return 'Имя — от 2 до 30 символов.';
-  if (password.length < 4) return 'Пароль — не короче 4 символов.';
+  if (!password) return 'Введите пароль.';
   return '';
 }
 
-// Вход. Новое имя — создаётся аккаунт; известное — проверяется пароль.
-// Возвращает { user, created } или { error }.
-export async function signIn(name, password) {
-  await sleep(MOCK_DELAY_MS);
-
-  const invalid = validateCredentials(name, password);
-  if (invalid) return { error: invalid };
-
-  const users = loadUsers();
-  const existing = users.find((u) => sameName(u.name, name));
-  let user = existing;
-  let created = false;
-
-  if (existing) {
-    const hash = await hashPassword(existing.salt, password);
-    if (hash !== existing.passwordHash) return { error: 'Неверный пароль для этого имени.' };
-  } else {
-    const salt = randomId();
-    user = {
-      id: randomId(),
-      name: name.trim(),
-      salt,
-      passwordHash: await hashPassword(salt, password),
-      createdAt: new Date().toISOString(),
-    };
-    if (!write(USERS_KEY, [...users, user])) {
-      return { error: 'Не удалось сохранить аккаунт: браузер не дал записать данные.' };
-    }
-    created = true;
+// Ошибки Supabase Auth → понятный текст
+function authMessage(error) {
+  const code = error?.code || '';
+  if (code === 'invalid_credentials') return 'Неверная почта или пароль.';
+  if (code === 'user_already_exists' || code === 'email_exists') {
+    return 'Аккаунт с этой почтой уже есть — войдите.';
   }
-
-  if (!write(SESSION_KEY, { userId: user.id, signedInAt: new Date().toISOString() })) {
-    return { error: 'Не удалось войти: браузер не дал записать данные.' };
+  if (code === 'email_not_confirmed') return 'Почта не подтверждена: откройте письмо от Supabase и перейдите по ссылке.';
+  if (code === 'weak_password') return `Пароль слишком простой: нужно не меньше ${MIN_PASSWORD} символов.`;
+  if (code === 'email_address_invalid') return 'Проверьте адрес почты.';
+  if (code === 'signup_disabled' || code === 'email_provider_disabled') {
+    return 'Регистрация сейчас закрыта.';
   }
-  return { user: { id: user.id, name: user.name }, created };
+  if (code.startsWith('over_') || error?.status === 429) {
+    return 'Слишком много попыток. Подождите несколько минут и попробуйте снова.';
+  }
+  if (!error?.status || error?.name === 'AuthRetryableFetchError') {
+    return 'Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.';
+  }
+  return 'Не получилось. Попробуйте ещё раз.';
 }
 
-export function signOut() {
+// Вход. Возвращает { user } или { error }.
+export async function signIn(email, password) {
   try {
-    localStorage.removeItem(SESSION_KEY);
+    const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    if (error) return { error: authMessage(error) };
+    return { user: toUser(data.user) };
+  } catch (e) {
+    return { error: authMessage(e) };
+  }
+}
+
+// Регистрация. Возвращает { user }, { needsConfirm: true } (если в Supabase включено
+// подтверждение почты) или { error }.
+export async function signUp(name, email, password) {
+  try {
+    const { data, error } = await supabase.auth.signUp({
+      email: email.trim(),
+      password,
+      options: { data: { name: name.trim() } },
+    });
+    if (error) return { error: authMessage(error) };
+    if (!data.session) return { needsConfirm: true };
+    return { user: toUser(data.user) };
+  } catch (e) {
+    return { error: authMessage(e) };
+  }
+}
+
+// Выход только в этом браузере
+export async function signOut() {
+  try {
+    await supabase.auth.signOut({ scope: 'local' });
   } catch {
-    // ничего: сессия просто останется до очистки данных сайта
+    // сессию библиотека всё равно удаляет из браузера
   }
 }

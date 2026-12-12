@@ -5,7 +5,7 @@ import Iceberg from '../components/Iceberg.jsx';
 import StarRating from '../components/StarRating.jsx';
 import Timecodes, { finalizeTimecodes, parseTime, toRows } from '../components/Timecodes.jsx';
 import { fetchVideoInfo, thumbnailUrl, videoUrl } from '../lib/youtube.js';
-import { deleteEntry, findByVideoId, getEntry, saveEntry } from '../lib/storage.js';
+import { createEntry, deleteEntry, findByVideoId, getEntry, updateEntry } from '../lib/storage.js';
 import { useUser } from '../lib/user.js';
 
 const ID_RE = /^[A-Za-z0-9_-]{11}$/;
@@ -42,18 +42,76 @@ function timecodesKey(rows) {
   );
 }
 
+// Загружает запись (или проверяет, нет ли уже этого видео) и показывает форму
 export default function EntryPage() {
   const { id } = useParams();
   const [params] = useSearchParams();
-  const navigate = useNavigate();
   const { user } = useUser();
 
   const isNew = id === 'new';
   const newVideoId = isNew ? params.get('v') : null;
+  const validNew = isNew && Boolean(newVideoId) && ID_RE.test(newVideoId);
 
-  // Начальное состояние: существующая запись или пустая новая
-  const [existing] = useState(() => (isNew ? null : getEntry(id, user.id)));
-  const videoId = isNew ? newVideoId : existing?.videoId;
+  // loading | ready | notfound | duplicate | error
+  const [state, setState] = useState({ status: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (isNew && !validNew) return undefined;
+    let cancelled = false;
+    setState({ status: 'loading' });
+    const request = isNew ? findByVideoId(newVideoId, user.id) : getEntry(id, user.id);
+    request.then((res) => {
+      if (cancelled) return;
+      if (res.error) setState({ status: 'error', error: res.error });
+      else if (isNew) setState(res.data ? { status: 'duplicate', entry: res.data } : { status: 'ready', entry: null });
+      else setState(res.data ? { status: 'ready', entry: res.data } : { status: 'notfound' });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, isNew, validNew, newVideoId, user.id, attempt]);
+
+  // Некорректный адрес новой записи — на главную; уже сохранённое видео — в его запись
+  if (isNew && !validNew) return <Navigate to="/" replace />;
+  if (state.status === 'duplicate') return <Navigate to={`/entry/${state.entry.id}`} replace />;
+
+  if (state.status === 'loading') {
+    return (
+      <Iceberg bar={<BackBar />}>
+        <p className="notice">Загружаем запись…</p>
+      </Iceberg>
+    );
+  }
+
+  if (state.status === 'error') {
+    return (
+      <Iceberg bar={<BackBar />}>
+        <div className="notice notice--error" role="alert">
+          <p>{state.error}</p>
+          <Button unstyled type="button" className="btn btn--secondary btn--small" onClick={() => setAttempt((n) => n + 1)}>
+            Повторить
+          </Button>
+        </div>
+      </Iceberg>
+    );
+  }
+
+  if (state.status === 'notfound') {
+    return (
+      <Iceberg bar={<BackBar />}>
+        <p className="notice">Запись не найдена. Возможно, она была удалена.</p>
+      </Iceberg>
+    );
+  }
+
+  return <EntryForm existing={state.entry} videoId={isNew ? newVideoId : state.entry.videoId} />;
+}
+
+// Форма записи: новая (existing = null) или сохранённая
+function EntryForm({ existing, videoId }) {
+  const navigate = useNavigate();
+  const isNew = !existing;
 
   const [title, setTitle] = useState(existing?.title || '');
   const [author, setAuthor] = useState(existing?.author || '');
@@ -65,16 +123,16 @@ export default function EntryPage() {
   // loading | ok | failed — статус подтягивания названия (только для новой записи)
   const [infoStatus, setInfoStatus] = useState(isNew ? 'loading' : 'ok');
   const [saveError, setSaveError] = useState('');
+  const [saving, setSaving] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const [leaveOpen, setLeaveOpen] = useState(false);
 
-  const validNew = isNew && newVideoId && ID_RE.test(newVideoId);
-  const duplicate = validNew ? findByVideoId(newVideoId, user.id) : null;
-
   useEffect(() => {
-    if (!validNew || duplicate) return;
+    if (!isNew) return undefined;
     let cancelled = false;
-    fetchVideoInfo(newVideoId).then((info) => {
+    fetchVideoInfo(videoId).then((info) => {
       if (cancelled) return;
       if (info && info.title) {
         setTitle(info.title);
@@ -87,19 +145,7 @@ export default function EntryPage() {
     return () => {
       cancelled = true;
     };
-  }, [validNew, duplicate, newVideoId]);
-
-  // Некорректный адрес новой записи — на главную; уже сохранённое видео — в его запись
-  if (isNew && !validNew) return <Navigate to="/" replace />;
-  if (duplicate) return <Navigate to={`/entry/${duplicate.id}`} replace />;
-
-  if (!isNew && !existing) {
-    return (
-      <Iceberg bar={<BackBar />}>
-        <p className="notice">Запись не найдена. Возможно, она была удалена.</p>
-      </Iceberg>
-    );
-  }
+  }, [isNew, videoId]);
 
   // Есть ли правки, которые пропадут при уходе (подтянутое само название — не правка)
   const hasChanges =
@@ -114,34 +160,47 @@ export default function EntryPage() {
     setLeaveOpen(true);
   }
 
-  function handleSave() {
-    if (rating < 1) return;
+  // Сохранение: успех — только после ответа сервера (тогда возвращаемся в библиотеку);
+  // при ошибке форма остаётся как есть, и «Сохранить» можно нажать ещё раз.
+  async function handleSave() {
+    if (rating < 1 || saving) return;
     const tc = finalizeTimecodes(timecodeRows);
     if (!tc.ok) {
       setShowTimecodeErrors(true);
       setSaveError('Проверьте время в тайм-кодах: 12:30 или 1:02:15.');
       return;
     }
-    const saved = saveEntry({
-      ...(existing ? { id: existing.id } : {}),
-      ownerId: user.id,
-      videoId,
-      url: videoUrl(videoId),
-      title: title.trim() || 'Без названия',
-      author: author.trim(),
-      rating,
-      thoughts,
-      timecodes: tc.list,
-    });
-    if (!saved) {
-      setSaveError('Не удалось сохранить: браузер не дал записать данные.');
+    setSaving(true);
+    setSaveError('');
+    const res = existing
+      ? updateEntry(existing.id, { rating, thoughts, timecodes: tc.list })
+      : createEntry({
+          videoId,
+          title: title.trim() || 'Без названия',
+          author: author.trim(),
+          rating,
+          thoughts,
+          timecodes: tc.list,
+        });
+    const { error } = await res;
+    setSaving(false);
+    if (error) {
+      setSaveError(error);
       return;
     }
     navigate('/');
   }
 
-  function handleDelete() {
-    deleteEntry(existing.id, user.id);
+  async function handleDelete() {
+    if (deleting) return;
+    setDeleting(true);
+    setDeleteError('');
+    const { error } = await deleteEntry(existing.id);
+    setDeleting(false);
+    if (error) {
+      setDeleteError(error);
+      return;
+    }
     setConfirmOpen(false);
     navigate('/');
   }
@@ -215,11 +274,24 @@ export default function EntryPage() {
           placeholder="Что запомнилось, что зацепило, о чём задумались…"
         />
 
-        {saveError && <p className="error">{saveError}</p>}
+        {saveError && (
+          <p className="error" role="alert">
+            {saveError}
+          </p>
+        )}
 
         <div className="actions">
           {existing && (
-            <Button unstyled type="button" className="btn btn--danger" onClick={() => setConfirmOpen(true)}>
+            <Button
+              unstyled
+              type="button"
+              className="btn btn--danger"
+              onClick={() => {
+                setDeleteError('');
+                setConfirmOpen(true);
+              }}
+              disabled={saving}
+            >
               Удалить
             </Button>
           )}
@@ -228,9 +300,9 @@ export default function EntryPage() {
             type="button"
             className="btn btn--primary"
             onClick={handleSave}
-            disabled={rating < 1}
+            disabled={rating < 1 || saving}
           >
-            Сохранить
+            {saving ? 'Сохраняем…' : 'Сохранить'}
           </Button>
         </div>
         {rating < 1 && <p className="muted hint">Поставьте оценку, чтобы сохранить запись.</p>}
@@ -238,17 +310,29 @@ export default function EntryPage() {
 
       <Modal
         opened={confirmOpen}
-        onClose={() => setConfirmOpen(false)}
+        onClose={() => !deleting && setConfirmOpen(false)}
         title="Удалить запись?"
         {...modalProps}
       >
         <p>Запись удалится вместе с мыслями и тайм-кодами. Отменить будет нельзя.</p>
+        {deleteError && (
+          <p className="error modal__error" role="alert">
+            {deleteError}
+          </p>
+        )}
         <div className="modal__actions">
-          <Button unstyled type="button" className="btn btn--secondary" onClick={() => setConfirmOpen(false)} data-autofocus>
+          <Button
+            unstyled
+            type="button"
+            className="btn btn--secondary"
+            onClick={() => setConfirmOpen(false)}
+            disabled={deleting}
+            data-autofocus
+          >
             Отмена
           </Button>
-          <Button unstyled type="button" className="btn btn--danger" onClick={handleDelete}>
-            Удалить
+          <Button unstyled type="button" className="btn btn--danger" onClick={handleDelete} disabled={deleting}>
+            {deleting ? 'Удаляем…' : 'Удалить'}
           </Button>
         </div>
       </Modal>

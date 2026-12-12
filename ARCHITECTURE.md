@@ -1,17 +1,19 @@
 # ARCHITECTURE.md — как устроено приложение «YouTube Айсберг»
 
-Описание **фактической реализации** (по коду на 22 ноября 2026). Требования и описание данных «для людей» — в [PRD.md](PRD.md) (раздел 6), внешний вид — в [DESIGN.md](DESIGN.md).
+Описание **фактической реализации** (по коду на 13 декабря 2026, ветка `supabase`). Требования и описание данных «для людей» — в [PRD.md](PRD.md) (раздел 6), внешний вид — в [DESIGN.md](DESIGN.md).
 
 ## 1. Обзор
 
 - Одностраничное веб-приложение (SPA) на **React 18 + Vite 6**, JavaScript, без TypeScript.
-- **Сервера и базы данных нет.** Всё работает в браузере; данные — в `localStorage`.
+- **Сервер — Supabase**: база PostgreSQL (таблица `public.entries`) и Supabase Auth (почта + пароль). Своего бэкенда нет: браузер обращается к Supabase через `@supabase/supabase-js` с **publishable key**. Доступ к данным ограничивает сама база — права и политики RLS из [sql/schema.sql](sql/schema.sql).
 - Маршрутизация — `react-router-dom` 6. Библиотека компонентов — **Mantine 8** (`@mantine/core`, `@mantine/hooks`).
-- Внешние обращения из браузера (только чтение, без ключей):
-  - YouTube oEmbed `https://www.youtube.com/oembed?url=…&format=json` — название и автор видео;
+- Внешние обращения из браузера:
+  - Supabase `https://<проект>.supabase.co` — вход (`/auth/v1`) и записи (`/rest/v1/entries`);
+  - YouTube oEmbed `https://www.youtube.com/oembed?url=…&format=json` — название и автор видео (без ключа);
   - обложки `https://img.youtube.com/vi/<videoId>/hqdefault.jpg`;
   - шрифты Google Fonts (Tiny5, Rubik) из `index.html`.
-- Запуск: `npm install`, `npm run dev` → http://localhost:5174 (порт закреплён в `vite.config.js`, `strictPort: true`). Сборка: `npm run build` → `dist/`.
+- Настройки: `.env.local` (не в Git) с `VITE_SUPABASE_URL` и `VITE_SUPABASE_PUBLISHABLE_KEY`; шаблон — `.env.example`. Vite читает файл при старте, после правки dev-сервер нужно перезапустить. Без настроек приложение показывает сообщение вместо экрана входа.
+- Запуск: `npm install`, `npm run dev` → http://localhost:5174 (`strictPort: true`). Сборка: `npm run build` → `dist/` (publishable key попадает в сборку — так и задумано; secret key не используется).
 
 ## 2. Структура папок
 
@@ -19,24 +21,27 @@
 |---|---|
 | `index.html` | HTML-оболочка, шрифты Google Fonts, заголовок вкладки, корень `#root` |
 | `vite.config.js` | Vite + плагин React; порт 5174 |
-| `src/main.jsx` | Точка входа: `MantineProvider` (тема, светлая схема) → `BrowserRouter` → `App`; стили Mantine в CSS-слое (`styles.layer.css`), затем `index.css` |
-| `src/App.jsx` | Корень: состояние «кто вошёл», экран входа или маршруты, `UserContext` |
+| `.env.example` | шаблон настроек Supabase с пустыми значениями |
+| `sql/schema.sql` | схема базы: таблица `entries`, проверки, триггер `updated_at`, права, политики RLS. Применяется вручную в Supabase → SQL Editor (папка не `supabase/`, чтобы GitHub-интеграция Supabase не применяла её сама) |
+| `src/main.jsx` | Точка входа: `MantineProvider` (тема, светлая схема) → `BrowserRouter` → `App`; стили Mantine в CSS-слое, затем `index.css` |
+| `src/App.jsx` | Корень: следит за сессией Supabase, показывает «Загружаем…», экран входа или маршруты; `UserContext` |
 | `src/theme.js` | Тема Mantine: шрифты, скругления 0, цвета льда, своя рамка фокуса |
-| `src/index.css` | Все стили по DESIGN.md: токены, айсберг, фон-океан, компоненты, телефон (<600px) |
+| `src/index.css` | Все стили по DESIGN.md |
 | **Страницы** | |
-| `src/pages/LoginPage.jsx` | Экран «ВХОД» (mock): имя + пароль, вызов `signIn` |
-| `src/pages/HomePage.jsx` | Главная: имя и «ВЫЙТИ», строка ссылки, библиотека карточек |
-| `src/pages/EntryPage.jsx` | Страница записи: создание, просмотр, редактирование, удаление |
+| `src/pages/LoginPage.jsx` | Экран «ВХОД» / «НОВЫЙ АККАУНТ»: почта, пароль, имя при регистрации |
+| `src/pages/HomePage.jsx` | Главная: имя и «ВЫЙТИ», строка ссылки, библиотека (загрузка, ошибка с «Повторить») |
+| `src/pages/EntryPage.jsx` | `EntryPage` — загрузка записи / проверка дубля; `EntryForm` — создание, просмотр, редактирование, удаление |
 | **Компоненты** | |
-| `src/components/Iceberg.jsx` | Обёртка `.screen` (обрезает по ширине окна) и рамка страницы-айсберга с боковыми волнами; принимает `bar` (полоса) и `children` (тело) |
-| `src/components/Pixel.jsx` | Пиксельные SVG-спрайты: пик, котик, компьютер, звезда, закрученная волна `CurlWave` (два кадра пены для CSS-анимации) |
+| `src/components/Iceberg.jsx` | Рамка страницы-айсберга с боковыми волнами; принимает `bar` (полоса) и `children` (тело) |
+| `src/components/Pixel.jsx` | Пиксельные SVG-спрайты |
 | `src/components/UrlInput.jsx` | Панель «НОВОЕ ВИДЕО»: поле ссылки + «ДОБАВИТЬ», показ ошибки |
 | `src/components/VideoCard.jsx` | Карточка в библиотеке (ссылка на `/entry/:id`) |
-| `src/components/StarRating.jsx` | Оценка: интерактивный Mantine `Rating` (стрелки сразу выбирают) или картинка из звёзд |
+| `src/components/StarRating.jsx` | Оценка: Mantine `Rating` или картинка из звёзд |
 | `src/components/Timecodes.jsx` | Блок «Тайм-коды» и логика времени: `parseTime`, `formatTime`, `toRows`, `finalizeTimecodes` |
 | **Логика и данные** | |
-| `src/lib/storage.js` | Хранилище записей (`yt-diary.entries`) |
-| `src/lib/auth.js` | Mock-вход: пользователи (`yt-diary.users`) и сессия (`yt-diary.session`) |
+| `src/lib/supabase.js` | Клиент Supabase (`supabase`) и флаг `supabaseConfigured` |
+| `src/lib/auth.js` | Вход, регистрация, выход, проверка полей, тексты ошибок |
+| `src/lib/storage.js` | Чтение и запись таблицы `entries`, перевод строк в формат страниц |
 | `src/lib/user.js` | `UserContext` и хук `useUser()` |
 | `src/lib/youtube.js` | `parseVideoId`, `videoUrl`, `thumbnailUrl`, `fetchVideoInfo` |
 | `public/favicon.svg` | Иконка вкладки |
@@ -46,16 +51,16 @@
 ```
 index.html → main.jsx
   MantineProvider → BrowserRouter → App
-    App: user = getCurrentUser()            (читает yt-diary.session + yt-diary.users)
-      нет user → <LoginPage onLogin>        (адрес в строке не меняется)
-                   onLogin: claimOrphanEntries(user.id); setUser(user)
-      есть user → <UserContext.Provider value={{ user, logout }}>
-                    <Routes> HomePage | EntryPage </Routes>
-    каждая страница → <Iceberg bar={…}>{…}</Iceberg>
+    App: нет .env.local → сообщение о настройках
+         user = undefined → «Загружаем…» (supabase.auth.getSession)
+         onAuthStateChange → setUser(toUser(session.user) | null)   (вход, выход, обновление токена, другая вкладка)
+      user = null → <LoginPage onLogin>     (адрес в строке не меняется)
+      user       → <UserContext.Provider value={{ user, logout }}>
+                     <Routes> HomePage | EntryPage </Routes>
 ```
 
-- `logout()` в `App`: `signOut()` (удаляет сессию) → `setUser(null)` → `navigate('/')`.
-- Страницы получают пользователя через `useUser()` и передают `user.id` во все функции `storage.js`.
+- `user` — `{ id, name, email }`: `name` из `user_metadata.name`, иначе часть почты до `@`.
+- `logout()`: `signOut()` (`scope: 'local'`, только этот браузер) → `setUser(null)` → `navigate('/')`.
 
 ## 4. Маршруты и экраны
 
@@ -63,37 +68,31 @@ index.html → main.jsx
 |---|---|---|
 | любой, пока нет входа | `LoginPage` | своего адреса нет; после входа открывается адрес из строки браузера |
 | `/` | `HomePage` | |
-| `/entry/new?v=<videoId>` | `EntryPage` (новая запись) | неверный `videoId` → редирект на `/`; если у пользователя уже есть запись с этим видео → редирект на `/entry/<id>` |
-| `/entry/:id` | `EntryPage` (существующая) | чужая или несуществующая → «Запись не найдена» |
+| `/entry/new?v=<videoId>` | `EntryPage` (новая запись) | неверный `videoId` → редирект на `/`; если у пользователя уже есть запись с этим видео (запрос `findByVideoId`) → редирект на `/entry/<id>` |
+| `/entry/:id` | `EntryPage` (существующая) | чужая или несуществующая → «Запись не найдена» (сервер чужую строку не отдаёт) |
 | `*` | — | редирект на `/` |
 
-У `EntryPage` `key` = путь + query, поэтому при переходе между записями её состояние создаётся заново.
+У `EntryPage` `key` = id пользователя + путь + query, у `HomePage` — id пользователя: при переходе между записями и при смене аккаунта состояние создаётся заново.
 
 ## 5. Модель данных
 
-Всё хранится в `localStorage` как JSON. Ключи:
+### 5.1. Таблица `public.entries` (Supabase)
 
-| Ключ | Значение | Модуль |
-|---|---|---|
-| `yt-diary.entries` | массив записей всех пользователей этого браузера | `storage.js` |
-| `yt-diary.users` | массив пользователей mock-входа | `auth.js` |
-| `yt-diary.session` | объект текущей сессии или ключа нет | `auth.js` |
-
-### 5.1. Запись (`yt-diary.entries[]`)
-
-| Поле | Тип | Обязательность | Откуда берётся |
+| Колонка | Тип | Правило в базе | В приложении |
 |---|---|---|---|
-| `id` | string (UUID) | всегда | `crypto.randomUUID()` в `saveEntry` при создании |
-| `ownerId` | string (UUID пользователя) | у новых записей всегда | `user.id` в `EntryPage.handleSave`; старым записям проставляет `claimOrphanEntries` |
-| `videoId` | string, 11 символов `[A-Za-z0-9_-]` | всегда | `parseVideoId(url)` |
-| `url` | string | всегда | `videoUrl(videoId)` |
-| `title` | string | всегда | oEmbed или ручной ввод; `trim()`, пусто → «Без названия» |
-| `author` | string | может быть `''` | oEmbed; `trim()` |
-| `rating` | number 1–5 | всегда | Mantine `Rating`; без оценки кнопка «Сохранить» неактивна |
-| `thoughts` | string | может быть `''` | поле «Мысли», сохраняется как есть |
-| `timecodes` | массив тайм-кодов | может быть `[]`; у старых записей поля нет | `finalizeTimecodes(rows)` |
-| `createdAt` | string, ISO 8601 | всегда | `saveEntry` при создании, дальше не меняется |
-| `updatedAt` | string, ISO 8601 | всегда | `saveEntry` при каждом сохранении |
+| `id` | uuid | PK, `gen_random_uuid()` | `id` |
+| `user_id` | uuid | NOT NULL, по умолчанию `auth.uid()`, FK → `auth.users(id)` ON DELETE CASCADE | не передаётся, сервер ставит сам |
+| `video_id` | text | `^[A-Za-z0-9_-]{11}$` | `videoId` |
+| `url` | text | генерируется из `video_id` | `url` |
+| `title` | text | 1–300 символов | `title` |
+| `author` | text | до 200, по умолчанию `''` | `author` |
+| `rating` | smallint | 1–5 | `rating` |
+| `thoughts` | text | до 50 000, по умолчанию `''` | `thoughts` |
+| `timecodes` | jsonb | по умолчанию `[]`; `timecodes_valid()`: массив до 500 объектов `{ id: string, time: целое ≥ 0, note: string ≤ 2000 }` | `timecodes` |
+| `created_at` | timestamptz | `now()` | `createdAt` |
+| `updated_at` | timestamptz | `now()`, триггер `set_updated_at` при каждом UPDATE | `updatedAt` |
+
+Ограничение `unique (user_id, video_id)` — у пользователя одна запись на видео (ошибка `23505` → «Это видео уже есть в вашей библиотеке.»). `storage.js` переводит строки в camelCase (`fromRow`), страницы работают с прежним форматом записи.
 
 ### 5.2. Тайм-код (`entry.timecodes[]`)
 
@@ -105,94 +104,77 @@ index.html → main.jsx
 
 Массив отсортирован по `time`. Одинаковое `time` допускается. В редакторе (только в памяти страницы) строка выглядит как `{ id, text, note }`, где `text` — время, как его набрали («12:30»).
 
-### 5.3. Пользователь (`yt-diary.users[]`) и сессия
+### 5.3. Аккаунт и сессия
 
-```json
-{ "id": "86520d6b-…", "name": "Аня", "salt": "1f0c…", "passwordHash": "9b74…(64 hex)", "createdAt": "2026-11-22T17:40:00.000Z" }
-```
-- `name` — 2–30 символов, уникально без учёта регистра и пробелов по краям.
-- `passwordHash` — SHA-256 от строки `«salt:пароль»` (`crypto.subtle`). Если `crypto.subtle` недоступен (страница не на `localhost` и не на https) — запасной хеш `weak-<число>`.
-
-Сессия: `{ "userId": "86520d6b-…", "signedInAt": "2026-11-22T17:40:00.000Z" }`.
+- Аккаунты — Supabase Auth (`auth.users`): `id`, `email`, хеш пароля на сервере, `user_metadata.name` (задаётся в `signUp`).
+- Сессия — в localStorage браузера под ключом `sb-<проект>-auth-token`; её создаёт, обновляет и удаляет `supabase-js`.
+- Ключи старой версии `yt-diary.entries`, `yt-diary.users`, `yt-diary.session` приложение больше не читает и не удаляет.
 
 ### 5.4. Связи
 
 ```
-User 1 ──── * Entry          (Entry.ownerId → User.id)
-Entry 1 ──── * Timecode      (вложены в Entry.timecodes)
-Session 0..1 ──── 1 User     (Session.userId → User.id)
-(ownerId, videoId) — уникальная пара: у пользователя одна запись на видео
+auth.users 1 ──── * entries      (entries.user_id → auth.users.id, ON DELETE CASCADE)
+entries    1 ──── * timecode     (вложены в entries.timecodes)
+(user_id, video_id) — уникальная пара
 ```
 
-### 5.5. Пример сохранённой записи
+### 5.5. Права и RLS (`sql/schema.sql`)
 
-```json
-{
-  "id": "5fa0342b-cfb7-443b-810d-bc47683bef54",
-  "ownerId": "86520d6b-8440-4fa7-8026-53a0ff4dc500",
-  "videoId": "dQw4w9WgXcQ",
-  "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-  "title": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)",
-  "author": "Rick Astley",
-  "rating": 4,
-  "thoughts": "Пересматриваю уже десятый раз",
-  "timecodes": [
-    { "id": "8b1e…", "time": 45, "note": "" },
-    { "id": "2c7a…", "time": 750, "note": "Здесь рассказывается о выгорании" },
-    { "id": "f90d…", "time": 3735, "note": "Важный вывод в конце" }
-  ],
-  "createdAt": "2026-11-22T16:05:12.345Z",
-  "updatedAt": "2026-11-22T16:20:40.123Z"
-}
-```
+| Роль | Права на `entries` |
+|---|---|
+| `anon` (гость) | никаких (`revoke all`) → `permission denied`, HTTP 401 |
+| `authenticated` | `select`, `delete`; `insert` только колонок `video_id, title, author, rating, thoughts, timecodes, created_at`; `update` только `rating, thoughts, timecodes` |
 
-## 6. Слой хранения
+RLS включён, четыре политики для `authenticated` (select / insert / update / delete) с условием `(select auth.uid()) = user_id`; у update — и `using`, и `with check`. Итог: пользователь видит и меняет только свои строки, не может указать чужой `user_id`, сменить владельца, видео, название и дату создания. Функцию `timecodes_valid` гость вызвать не может, `set_updated_at` не может вызвать никто напрямую.
+
+## 6. Слой данных
 
 ### 6.1. `src/lib/storage.js`
 
-Все функции синхронные; каждая читает и разбирает весь массив заново, кэша нет.
+Все функции асинхронные, исключений не бросают и возвращают `{ data }` или `{ error: 'текст для пользователя' }`. Запросы дополнительно фильтруются по `user_id` (для ясности; защита — RLS).
 
-| Функция | Что делает |
+| Функция | Запрос |
 |---|---|
-| `loadAll()` *(внутр.)* | `JSON.parse(localStorage['yt-diary.entries'])`; ошибка или не массив → `[]` |
-| `writeEntries(list)` *(внутр.)* | `JSON.stringify` всего массива → `localStorage`; ошибка → `false` |
-| `loadEntries(ownerId)` | записи этого пользователя |
-| `getEntry(id, ownerId)` | одна запись пользователя или `null` |
-| `findByVideoId(videoId, ownerId)` | запись пользователя с этим видео или `null` |
-| `claimOrphanEntries(ownerId)` | всем записям без `ownerId` проставляет этот `ownerId` |
-| `saveEntry(entry)` | без `id` — создаёт (`id`, `createdAt`, `updatedAt`); с `id` — ищет по `id` **и** `ownerId`, сливает `{...старая, ...новая, updatedAt}`; не нашла → `null`. Возвращает сохранённую запись или `null`, если запись в хранилище не удалась |
-| `deleteEntry(id, ownerId)` | удаляет запись только своего владельца |
+| `loadEntries(userId)` | `select … order by created_at desc` |
+| `getEntry(id, userId)` | одна строка или `{ data: null }`; id не в формате UUID → сразу `null` |
+| `findByVideoId(videoId, userId)` | строка с этим видео или `null` |
+| `createEntry({ videoId, title, author, rating, thoughts, timecodes })` | `insert … select … single` |
+| `updateEntry(id, { rating, thoughts, timecodes })` | `update` **только этих трёх полей**; 0 строк → «запись не найдена» |
+| `deleteEntry(id)` | `delete … select id`; 0 строк → «запись не найдена» |
+
+Ошибки: нет ответа / `Failed to fetch` → «нет связи с сервером…»; `401` / `42501` / `PGRST301` → «вход устарел, обновите страницу»; остальное → «Попробуйте ещё раз».
 
 ### 6.2. `src/lib/auth.js`
 
 | Функция | Что делает |
 |---|---|
-| `getCurrentUser()` | по сессии находит пользователя → `{ id, name }` или `null` |
-| `validateCredentials(name, password)` | текст ошибки или `''` |
-| `signIn(name, password)` *(async)* | ждёт 700 мс (имитация сервера) → проверка полей → известное имя: сверка хеша, иначе ошибка; новое имя: создание пользователя с солью → запись сессии. Возвращает `{ user, created }` или `{ error }` |
-| `signOut()` | удаляет `yt-diary.session` |
+| `validateCredentials({ mode, name, email, password })` | имя 2–30 (только регистрация), почта `x@y.z`, пароль ≥ 8 при регистрации и не пустой при входе; текст ошибки или `''` |
+| `signIn(email, password)` | `auth.signInWithPassword` → `{ user }` или `{ error }` |
+| `signUp(name, email, password)` | `auth.signUp` с `user_metadata.name` → `{ user }`; если Supabase требует подтвердить почту (нет сессии) — `{ needsConfirm: true }` |
+| `signOut()` | `auth.signOut({ scope: 'local' })` |
+| `toUser(authUser)` | `{ id, name, email }` |
 
-Чтение/запись в `auth.js` и `storage.js` обёрнуты в `try/catch`.
+Коды ошибок Supabase переводятся в тексты: `invalid_credentials`, `user_already_exists` / `email_exists`, `email_not_confirmed`, `weak_password`, `email_address_invalid`, `signup_disabled`, `over_*` / 429, сетевая ошибка.
 
 ## 7. Потоки данных
 
-**Вход.** `LoginPage.handleSubmit` → `signIn` → (`yt-diary.users` при новом имени, `yt-diary.session`) → `App.onLogin` → `claimOrphanEntries` → `setUser` → маршруты.
+**Вход.** `LoginPage.handleSubmit` → `validateCredentials` (без запроса к серверу) → `signIn` / `signUp` → `onLogin(user)`; параллельно `onAuthStateChange` в `App` обновляет `user`.
+
+**Главная.** `HomePage` при открытии вызывает `loadEntries(user.id)`: «Загружаем библиотеку…» → карточки / «Пока пусто…» / ошибка с «Повторить». Дубль при добавлении ищется в уже загруженном списке; если список не загрузился, дубль проверит `EntryPage`.
 
 **Добавление.**
 1. `UrlInput` → `HomePage.handleAdd(url)` → `parseVideoId`. Ошибка → текст под полем.
-2. `findByVideoId(videoId, user.id)` → есть → `/entry/<id>`, нет → `/entry/new?v=<videoId>`.
-3. `EntryPage`: проверка `videoId` и дубля → `fetchVideoInfo` (oEmbed) → название/автор или поле ручного ввода.
-4. Форма пишет в `useState`: `title`, `author`, `rating`, `thoughts`, `timecodeRows`.
-5. «Сохранить» → `handleSave`: `rating ≥ 1` → `finalizeTimecodes(rows)` (пустые строки отброшены, «12:30» → 750, сортировка; неверное время → ошибка и выход) → `saveEntry({ ownerId, videoId, url, title, author, rating, thoughts, timecodes })` → `navigate('/')`.
-6. `HomePage` при отрисовке заново читает `loadEntries(user.id)` и сортирует по `createdAt` (новые первыми).
+2. Есть в загруженной библиотеке → `/entry/<id>`, нет → `/entry/new?v=<videoId>`.
+3. `EntryPage`: `findByVideoId` → есть → редирект; нет → `EntryForm` → `fetchVideoInfo` (oEmbed) → название/автор или поле ручного ввода.
+4. «Сохранить» → `finalizeTimecodes` → `createEntry` (кнопка «Сохраняем…», неактивна) → ответ сервера → `navigate('/')`. Ошибка → текст над кнопками, форма не меняется, можно нажать ещё раз.
 
-**Редактирование.** `EntryPage` один раз читает `getEntry(id, user.id)` в начальное состояние → правки в `useState` → `saveEntry` с `id` (обновляется `updatedAt`; `createdAt`, `videoId`, `url` не меняются). Название и автор у существующей записи не редактируются.
+**Редактирование.** `EntryPage` → `getEntry` → `EntryForm` с `existing` → правки в `useState` → `updateEntry(id, { rating, thoughts, timecodes })` → `navigate('/')` после ответа; ошибка — как при добавлении.
 
-**Уход без сохранения.** «← НАЗАД» сравнивает форму с исходной записью (`hasChanges` в `EntryPage`): если есть правки, открывается окно «Уйти без сохранения?», «Уйти» ведёт на главную без записи в хранилище. Подтянутое из oEmbed название и пустые строки тайм-кодов правками не считаются. Кнопка «назад» браузера и закрытие вкладки не перехватываются — там правки теряются без предупреждения.
+**Уход без сохранения.** «← НАЗАД» сравнивает форму с исходной записью (`hasChanges`): если есть правки — окно «Уйти без сохранения?». Кнопка «назад» браузера и закрытие вкладки не перехватываются.
 
-**Удаление.** «Удалить» → Mantine `Modal` → `deleteEntry(id, user.id)` → `navigate('/')`. Запись удаляется целиком вместе с тайм-кодами.
+**Удаление.** «Удалить» → `Modal` → `deleteEntry(id)` («Удаляем…», кнопки неактивны) → `navigate('/')`. Ошибка — текст в окне, окно остаётся открытым.
 
-**Выход.** «ВЫЙТИ» → `signOut` → экран входа. Записи и аккаунт остаются.
+**Выход.** «ВЫЙТИ» → `signOut` → экран входа. Аккаунт и записи остаются на сервере.
 
 **Тайм-коды → YouTube.** «▶» — ссылка `https://www.youtube.com/watch?v=<videoId>&t=<time>s` с `target="yt-<videoId>"` (все коды записи открываются в одной вкладке). Встроенного плеера нет. «Открыть на YouTube ↗» — та же ссылка без `t`, `target="_blank"`.
 
@@ -200,28 +182,31 @@ Session 0..1 ──── 1 User     (Session.userId → User.id)
 
 | Что | Где | Правило |
 |---|---|---|
-| Ссылка | `youtube.js` `parseVideoId` | домены `youtube.com` (`www.`, `m.`, `music.`), `youtu.be`, `youtube-nocookie.com`; пути `/watch?v=`, `/shorts/`, `/embed/`, `/live/`, `/v/`; `https://` можно не писать |
-| `videoId` | `youtube.js`, `EntryPage` | `^[A-Za-z0-9_-]{11}$` |
-| Оценка | `EntryPage` | без оценки кнопка неактивна, `handleSave` выходит |
-| Время тайм-кода | `Timecodes.jsx` `parseTime` | `м:сс` (минуты до 999) или `ч:мм:сс`; секунды и минуты в `ч:мм:сс` — 00–59. Длина видео не проверяется |
-| Имя и пароль | `auth.js` `validateCredentials` | имя 2–30 символов, пароль от 4 |
-| Данные при чтении | — | **не проверяются**: приложение доверяет содержимому `localStorage` |
+| Ссылка | `youtube.js` `parseVideoId` | домены `youtube.com` (`www.`, `m.`, `music.`), `youtu.be`, `youtube-nocookie.com`; пути `/watch?v=`, `/shorts/`, `/embed/`, `/live/`, `/v/` |
+| `videoId` | `EntryPage` и база | `^[A-Za-z0-9_-]{11}$` |
+| Оценка | `EntryPage` и база | без оценки кнопка неактивна; в базе 1–5 |
+| Время тайм-кода | `Timecodes.jsx` `parseTime` и база | в форме `м:сс` или `ч:мм:сс`; в базе — целое ≥ 0 |
+| Длины полей | база | название 1–300, автор ≤ 200, мысли ≤ 50 000, заметка ≤ 2000, тайм-кодов ≤ 500 |
+| Дубль видео | база | `unique (user_id, video_id)` |
+| Почта, имя, пароль | `auth.js` и Supabase Auth | имя 2–30, почта `x@y.z`, пароль ≥ 8 при регистрации (минимум задаётся и в настройках Supabase) |
 
 ## 9. Ограничения и риски
 
-- Данные видны только в этом браузере, на этом компьютере и на этом адресе с портом (`localhost:5174`). Встроенный браузер Claude и обычный браузер — разные хранилища.
-- Объём `localStorage` ~5 МБ; нет резервной копии, синхронизации, экспорта.
-- Очистка данных сайта удаляет записи и аккаунты.
-- Повреждённый JSON в `yt-diary.entries` → библиотека пустая, а следующее сохранение перезапишет ключ (старые данные пропадут).
-- Запись без `createdAt` (после ручной правки) → главная падает на сортировке.
-- Две вкладки не синхронизируются до перезагрузки; последняя сохранённая побеждает.
-- Mock-вход — не защита: хранилище читается в инструментах разработчика; запасной хеш при отсутствии `crypto.subtle` несовместим с основным.
-- Логика времени тайм-кодов живёт в файле компонента (`Timecodes.jsx`), а не в `src/lib/` — сделано так исторически, работает, но при развитии её стоит вынести.
+- Нужен интернет: без связи библиотека не загружается, сохранение и удаление показывают ошибку (форма не теряется).
+- Подтверждение почты выключено (встроенная почта Supabase пишет только участникам проекта): можно зарегистрироваться на чужую почту; восстановления пароля нет. Если подтверждение включено, регистрация отвечает «Подтвердите почту…».
+- Администратор проекта Supabase видит все аккаунты и записи в панели.
+- Если сессию не удалось обновить, `onAuthStateChange` возвращает экран входа — несохранённые правки на странице пропадают.
+- Две вкладки не синхронизируются до перезагрузки; при сохранении побеждает последнее.
+- Бесплатный проект Supabase засыпает после недели без активности.
+- Записи старой версии в localStorage не переносятся на сервер.
+- Схема применяется вручную; повторный запуск `sql/schema.sql` даёт «already exists» (файл выполняется одной транзакцией, поэтому ничего не ломает).
+- Логика времени тайм-кодов живёт в `Timecodes.jsx`, а не в `src/lib/`.
 
 ## 10. Как проверить хранение
 
-1. Войти, добавить видео с оценкой, тайм-кодами и мыслями, сохранить.
-2. Перезагрузить страницу (Cmd+R) — вход и запись на месте.
-3. Остановить `npm run dev` (Ctrl+C), запустить снова, открыть http://localhost:5174 — данные на месте.
-4. Инструменты разработчика (Cmd+Option+I) → **Application** (Safari: **Storage**) → **Local Storage** → `http://localhost:5174` → ключи `yt-diary.entries`, `yt-diary.users`, `yt-diary.session`. Или в **Console**: `JSON.parse(localStorage.getItem('yt-diary.entries'))`.
-5. Изменить и удалить запись — изменения видны в ключе и сохраняются после перезагрузки.
+1. Создать аккаунт, добавить видео с оценкой, тайм-кодами и мыслями, сохранить.
+2. Перезагрузить страницу и перезапустить `npm run dev` — вход и запись на месте; войти в другом браузере — та же библиотека.
+3. Supabase → **Table Editor** → `entries`: строка с этими данными, `user_id` = id аккаунта (Authentication → Users).
+4. Второй аккаунт: библиотека пустая, запись первого по прямой ссылке — «Запись не найдена».
+5. Изменить запись — в таблице поменялись `rating` / `thoughts` / `timecodes` и `updated_at`; удалить — строка исчезла.
+6. Гость: `curl "<URL>/rest/v1/entries?select=id" -H "apikey: <publishable key>"` → `401 permission denied for table entries`.

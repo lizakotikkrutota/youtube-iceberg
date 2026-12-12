@@ -1,73 +1,105 @@
-const KEY = 'yt-diary.entries';
+// Записи в таблице Supabase public.entries (схема — sql/schema.sql).
+// Каждый пользователь видит и меняет только свои строки: это проверяет сервер (RLS),
+// фильтр по user_id здесь — для ясности. Все функции асинхронные и возвращают
+// { data } или { error: 'текст для пользователя' } — исключений не бросают.
+import { supabase } from './supabase.js';
 
-// Запись: { id, ownerId, videoId, url, title, author, rating, thoughts, timecodes, createdAt, updatedAt }
-// ownerId — id пользователя (см. auth.js); у записей, созданных до входа, его нет — их забирает
-// первый вошедший пользователь (claimOrphanEntries).
-// timecodes: [{ id, time (секунды), note }], по возрастанию времени; у старых записей поля нет
+const COLUMNS = 'id, video_id, url, title, author, rating, thoughts, timecodes, created_at, updated_at';
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function loadAll() {
+// Строка таблицы → запись в виде, привычном страницам
+function fromRow(r) {
+  return {
+    id: r.id,
+    videoId: r.video_id,
+    url: r.url,
+    title: r.title,
+    author: r.author || '',
+    rating: r.rating,
+    thoughts: r.thoughts || '',
+    timecodes: Array.isArray(r.timecodes) ? r.timecodes : [],
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  };
+}
+
+function errorText(error, action) {
+  if (!error?.code || error?.message?.includes('Failed to fetch')) {
+    return `Не удалось ${action}: нет связи с сервером. Проверьте интернет и попробуйте ещё раз.`;
+  }
+  if (error.code === 'PGRST301' || error.code === '42501' || error.status === 401) {
+    return `Не удалось ${action}: вход устарел. Обновите страницу и войдите снова.`;
+  }
+  return `Не удалось ${action}. Попробуйте ещё раз.`;
+}
+
+async function run(action, query) {
   try {
-    const raw = localStorage.getItem(KEY);
-    const list = raw ? JSON.parse(raw) : [];
-    return Array.isArray(list) ? list : [];
-  } catch {
-    return [];
+    const { data, error } = await query;
+    if (error) return { error: errorText(error, action), code: error.code };
+    return { data };
+  } catch (e) {
+    return { error: errorText(e, action) };
   }
 }
 
-function writeEntries(list) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(list));
-    return true;
-  } catch {
-    return false;
-  }
+// Все записи пользователя, новые первыми
+export async function loadEntries(userId) {
+  const res = await run(
+    'загрузить библиотеку',
+    supabase.from('entries').select(COLUMNS).eq('user_id', userId).order('created_at', { ascending: false })
+  );
+  return res.error ? res : { data: res.data.map(fromRow) };
 }
 
-// Записи только этого пользователя
-export function loadEntries(ownerId) {
-  return loadAll().filter((e) => e.ownerId === ownerId);
+// Одна запись пользователя; { data: null }, если её нет
+export async function getEntry(id, userId) {
+  if (!UUID_RE.test(id)) return { data: null };
+  const res = await run(
+    'загрузить запись',
+    supabase.from('entries').select(COLUMNS).eq('id', id).eq('user_id', userId).maybeSingle()
+  );
+  return res.error ? res : { data: res.data && fromRow(res.data) };
 }
 
-export function getEntry(id, ownerId) {
-  return loadEntries(ownerId).find((e) => e.id === id) || null;
+// Запись пользователя с этим видео или { data: null }
+export async function findByVideoId(videoId, userId) {
+  const res = await run(
+    'проверить библиотеку',
+    supabase.from('entries').select(COLUMNS).eq('video_id', videoId).eq('user_id', userId).maybeSingle()
+  );
+  return res.error ? res : { data: res.data && fromRow(res.data) };
 }
 
-export function findByVideoId(videoId, ownerId) {
-  return loadEntries(ownerId).find((e) => e.videoId === videoId) || null;
+// Новая запись. user_id, id и даты ставит сервер.
+export async function createEntry({ videoId, title, author, rating, thoughts, timecodes }) {
+  const res = await run(
+    'сохранить',
+    supabase
+      .from('entries')
+      .insert({ video_id: videoId, title, author, rating, thoughts, timecodes })
+      .select(COLUMNS)
+      .single()
+  );
+  if (res.code === '23505') return { error: 'Это видео уже есть в вашей библиотеке.' };
+  return res.error ? res : { data: fromRow(res.data) };
 }
 
-// Записи без владельца (созданные до появления входа) переходят к этому пользователю
-export function claimOrphanEntries(ownerId) {
-  const list = loadAll();
-  if (!list.some((e) => !e.ownerId)) return true;
-  return writeEntries(list.map((e) => (e.ownerId ? e : { ...e, ownerId })));
+// Изменение записи: отправляются только rating, thoughts и timecodes.
+export async function updateEntry(id, { rating, thoughts, timecodes }) {
+  const res = await run(
+    'сохранить',
+    supabase.from('entries').update({ rating, thoughts, timecodes }).eq('id', id).select(COLUMNS).maybeSingle()
+  );
+  if (res.error) return res;
+  if (!res.data) return { error: 'Не удалось сохранить: запись не найдена — возможно, её уже удалили.' };
+  return { data: fromRow(res.data) };
 }
 
-// Создаёт новую запись (если нет id) или обновляет существующую своего владельца.
-// Возвращает сохранённую запись или null.
-export function saveEntry(entry) {
-  const list = loadAll();
-  const now = new Date().toISOString();
-  let saved;
-
-  if (entry.id) {
-    const i = list.findIndex((e) => e.id === entry.id && e.ownerId === entry.ownerId);
-    if (i === -1) return null;
-    saved = { ...list[i], ...entry, updatedAt: now };
-    list[i] = saved;
-  } else {
-    const id =
-      typeof crypto !== 'undefined' && crypto.randomUUID
-        ? crypto.randomUUID()
-        : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    saved = { ...entry, id, createdAt: now, updatedAt: now };
-    list.push(saved);
-  }
-
-  return writeEntries(list) ? saved : null;
-}
-
-export function deleteEntry(id, ownerId) {
-  return writeEntries(loadAll().filter((e) => !(e.id === id && e.ownerId === ownerId)));
+// Удаление. { data: true }, если строка удалена.
+export async function deleteEntry(id) {
+  const res = await run('удалить', supabase.from('entries').delete().eq('id', id).select('id'));
+  if (res.error) return res;
+  if (!res.data.length) return { error: 'Не удалось удалить: запись не найдена — возможно, её уже удалили.' };
+  return { data: true };
 }

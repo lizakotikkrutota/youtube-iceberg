@@ -212,6 +212,15 @@ input, textarea, button { font: inherit; color: inherit; }
 .login__error { margin: 0 0 16px; }
 .login__actions { display: flex; justify-content: flex-end; }
 .login__hint { margin-top: 14px; font-size: 13px; }
+/* «Создать» / «Войти» в подсказке под формой входа — текстовая ссылка-кнопка */
+.link-btn {
+  padding: 0; border: 0; background: none; cursor: pointer;
+  font: inherit; font-weight: 500; color: var(--ink);
+  text-decoration: underline; text-underline-offset: 2px;
+}
+.link-btn:hover { color: var(--ice-deep); }
+.link-btn:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+.link-btn:disabled { cursor: default; opacity: 0.6; }
 
 .url-input {
   padding: 12px 16px 16px;
@@ -320,6 +329,9 @@ input, textarea, button { font: inherit; color: inherit; }
 
 .muted { color: var(--ink-soft); }
 .error { color: var(--tomato); margin-bottom: 12px; }
+/* ошибка загрузки с кнопкой «Повторить» */
+.notice--error p { margin: 0 0 8px; }
+.modal__error { margin: 12px 0 0; }
 .hint { margin-top: 10px; font-size: 14px; text-align: right; }
 
 /* ---------- Библиотека ---------- */
