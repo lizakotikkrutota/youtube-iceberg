@@ -13,18 +13,19 @@
   - обложки `https://img.youtube.com/vi/<videoId>/hqdefault.jpg`;
   - шрифты Google Fonts (Tiny5, Rubik) из `index.html`.
 - Настройки: `.env.local` (не в Git) с `VITE_SUPABASE_URL` и `VITE_SUPABASE_PUBLISHABLE_KEY`; шаблон — `.env.example`. Vite читает файл при старте, после правки dev-сервер нужно перезапустить. Без настроек приложение показывает сообщение вместо экрана входа.
-- Запуск: `npm install`, `npm run dev` → http://localhost:5174 (`strictPort: true`). Автотесты: `npm test` (Vitest, раздел 11). Сборка: `npm run build` → `dist/` (publishable key попадает в сборку — так и задумано; secret key не используется).
+- Запуск: `npm install`, `npm run dev` → http://localhost:5174 (`strictPort: true`). Автотесты: `npm test` (Vitest, раздел 11). Сборка: `npm run build` → `dist/` (publishable key попадает в сборку — так и задумано; secret key не используется). Сборка рассчитана на подпапку `/youtube-iceberg/` (раздел 12).
 
 ## 2. Структура папок
 
 | Файл | Ответственность |
 |---|---|
 | `index.html` | HTML-оболочка, шрифты Google Fonts, заголовок вкладки, корень `#root` |
-| `vite.config.js` | Vite + плагин React; порт 5174; настройка Vitest (`test`: среда `node`, файлы `src/**/*.test.{js,jsx}`, подготовка `src/test/setup.js`) |
+| `vite.config.js` | Vite + плагин React; порт 5174; `base`: `/` для `npm run dev`, `/youtube-iceberg/` для сборки; настройка Vitest (`test`: среда `node`, файлы `src/**/*.test.{js,jsx}`, подготовка `src/test/setup.js`) |
 | `src/test/setup.js` | Подготовка тестов компонентов (раздел 11) |
+| `.github/workflows/ci.yml` | GitHub Actions: проверки и публикация на GitHub Pages (раздел 12) |
 | `.env.example` | шаблон настроек Supabase с пустыми значениями |
 | `sql/schema.sql` | схема базы: таблица `entries`, проверки, триггер `updated_at`, права, политики RLS. Применяется вручную в Supabase → SQL Editor (папка не `supabase/`, чтобы GitHub-интеграция Supabase не применяла её сама) |
-| `src/main.jsx` | Точка входа: `MantineProvider` (тема, светлая схема) → `BrowserRouter` → `App`; стили Mantine в CSS-слое, затем `index.css` |
+| `src/main.jsx` | Точка входа: `MantineProvider` (тема, светлая схема) → `BrowserRouter` (`basename` = `import.meta.env.BASE_URL`) → `App`; стили Mantine в CSS-слое, затем `index.css` |
 | `src/App.jsx` | Корень: следит за сессией Supabase, показывает «Загружаем…», экран входа или маршруты; `UserContext` |
 | `src/theme.js` | Тема Mantine: шрифты, скругления 0, цвета льда, своя рамка фокуса |
 | `src/index.css` | Все стили по DESIGN.md |
@@ -228,3 +229,13 @@ RLS включён, четыре политики для `authenticated` (select
 
 - Заглушки: `vi.mock('./supabase.js')`. В `auth.test.js` — `auth.signInWithPassword` / `auth.signUp`, которые запоминают аргументы и отдают заданный `{ data, error }` или бросают исключение. В `storage.test.js` — цепочка `from → insert/update/delete/select → eq/order → single/maybeSingle/await`, которая записывает все вызовы и отдаёт ответ в форме supabase-js: `{ data, error: { code, message }, status }`.
 - `Timecodes.test.js` импортирует функции из `Timecodes.jsx` (вместе с React и Mantine) — это работает в среде `node`, потому что компонент при импорте не рисуется.
+
+## 12. GitHub Actions и публикация
+
+- Файл `.github/workflows/ci.yml`, две задачи:
+  - **check** («Тесты и сборка») — на каждый push в любую ветку, на pull request и вручную: Node 24, `npm ci` → `npm test` → `npm run build`. Настройки Supabase для сборки — из секретов репозитория `VITE_SUPABASE_URL` и `VITE_SUPABASE_PUBLISHABLE_KEY` (Settings → Secrets and variables → Actions → Secrets). Без секретов сборка проходит, но сайт показывает сообщение о настройках.
+  - **deploy** («Публикация на GitHub Pages») — только при push в `main` и только после успешной check (`needs: check`): check копирует `dist/index.html` в `dist/404.html` и загружает `dist` (`actions/upload-pages-artifact`), deploy публикует (`actions/deploy-pages`, окружение `github-pages`). Одновременно идёт одна публикация (`concurrency: pages`).
+- Адрес: https://lizakotikkrutota.github.io/youtube-iceberg/. В Settings → Pages выбран Source: GitHub Actions.
+- Подпапка: `base: '/youtube-iceberg/'` только при сборке — пути к скриптам, стилям и `favicon.svg` в `index.html` получают префикс; `BrowserRouter basename={import.meta.env.BASE_URL}` — роутер понимает адреса вида `/youtube-iceberg/entry/...`, а ссылки в коде остаются `/` и `/entry/...`. В `npm run dev` `BASE_URL` = `/`, адрес http://localhost:5174 прежний.
+- Обновление `/entry/...`: GitHub Pages не знает маршрутов приложения и отдаёт на них `404.html` — это копия `index.html`, так что открывается приложение и роутер показывает нужную страницу. Код ответа при этом 404 (пользователю не виден; учитывать в автоматических проверках). `vite preview` так себя не ведёт — он сам отдаёт `index.html` на любой адрес.
+

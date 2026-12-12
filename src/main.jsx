@@ -10,7 +10,8 @@ import App from './App.jsx';
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <MantineProvider theme={theme} forceColorScheme="light">
-      <BrowserRouter>
+      {/* basename — подпапка сайта из base в vite.config.js: локально '/', на GitHub Pages '/youtube-iceberg/' */}
+      <BrowserRouter basename={import.meta.env.BASE_URL}>
         <App />
       </BrowserRouter>
     </MantineProvider>
