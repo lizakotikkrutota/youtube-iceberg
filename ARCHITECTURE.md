@@ -1,6 +1,6 @@
 # ARCHITECTURE.md — как устроено приложение «YouTube Айсберг»
 
-Описание **фактической реализации** (по коду на 13 декабря 2026, ветка `supabase`). Требования и описание данных «для людей» — в [PRD.md](PRD.md) (раздел 6), внешний вид — в [DESIGN.md](DESIGN.md).
+Описание **фактической реализации** (по коду на 13 декабря 2026, ветка `main`). Требования и описание данных «для людей» — в [PRD.md](PRD.md) (раздел 6), внешний вид — в [DESIGN.md](DESIGN.md).
 
 ## 1. Обзор
 
@@ -13,14 +13,14 @@
   - обложки `https://img.youtube.com/vi/<videoId>/hqdefault.jpg`;
   - шрифты Google Fonts (Tiny5, Rubik) из `index.html`.
 - Настройки: `.env.local` (не в Git) с `VITE_SUPABASE_URL` и `VITE_SUPABASE_PUBLISHABLE_KEY`; шаблон — `.env.example`. Vite читает файл при старте, после правки dev-сервер нужно перезапустить. Без настроек приложение показывает сообщение вместо экрана входа.
-- Запуск: `npm install`, `npm run dev` → http://localhost:5174 (`strictPort: true`). Сборка: `npm run build` → `dist/` (publishable key попадает в сборку — так и задумано; secret key не используется).
+- Запуск: `npm install`, `npm run dev` → http://localhost:5174 (`strictPort: true`). Автотесты: `npm test` (Vitest, раздел 11). Сборка: `npm run build` → `dist/` (publishable key попадает в сборку — так и задумано; secret key не используется).
 
 ## 2. Структура папок
 
 | Файл | Ответственность |
 |---|---|
 | `index.html` | HTML-оболочка, шрифты Google Fonts, заголовок вкладки, корень `#root` |
-| `vite.config.js` | Vite + плагин React; порт 5174 |
+| `vite.config.js` | Vite + плагин React; порт 5174; настройка Vitest (`test`: среда `node`, файлы `src/**/*.test.{js,jsx}`) |
 | `.env.example` | шаблон настроек Supabase с пустыми значениями |
 | `sql/schema.sql` | схема базы: таблица `entries`, проверки, триггер `updated_at`, права, политики RLS. Применяется вручную в Supabase → SQL Editor (папка не `supabase/`, чтобы GitHub-интеграция Supabase не применяла её сама) |
 | `src/main.jsx` | Точка входа: `MantineProvider` (тема, светлая схема) → `BrowserRouter` → `App`; стили Mantine в CSS-слое, затем `index.css` |
@@ -210,3 +210,18 @@ RLS включён, четыре политики для `authenticated` (select
 4. Второй аккаунт: библиотека пустая, запись первого по прямой ссылке — «Запись не найдена».
 5. Изменить запись — в таблице поменялись `rating` / `thoughts` / `timecodes` и `updated_at`; удалить — строка исчезла.
 6. Гость: `curl "<URL>/rest/v1/entries?select=id" -H "apikey: <publishable key>"` → `401 permission denied for table entries`.
+
+## 11. Автотесты
+
+- **Vitest 3**, команда `npm test` (`vitest run`, один прогон). Среда `node` — без браузера; к Supabase и YouTube тесты не обращаются.
+- Файлы `*.test.js` лежат рядом с проверяемым кодом:
+
+| Файл | Что проверяет |
+|---|---|
+| `src/lib/youtube.test.js` | `parseVideoId`: варианты ссылок (`watch`, `youtu.be`, `shorts`, `embed`, `live`, `m.`, `music.`, без `https://`, с `&t=`) → id; пустая строка, слово, Vimeo, поддельный и похожий домен, id из 10/12 символов, канал, `javascript:` → `null` |
+| `src/components/Timecodes.test.js` | `parseTime` / `formatTime` в обе стороны; неверное время → `null`; `finalizeTimecodes`: сортировка, отбрасывание пустых строк, одинаковое время, `{ ok: false }` при ошибке |
+| `src/lib/auth.test.js` | `validateCredentials`: регистрация (имя 2–30, почта, пароль ≥ 8, границы) и вход (пароль не пустой) |
+| `src/lib/storage.test.js` | `updateEntry`: в `update` уходят ровно `rating`, `thoughts`, `timecodes`, даже если передать лишние поля; фильтр по `id`; перевод ответа (`fromRow`); 0 строк → «запись не найдена» |
+
+- Заглушки: `vi.mock('./supabase.js')` — в `auth.test.js` клиент `null`, в `storage.test.js` объект, который запоминает таблицу, переданные в `update` поля и условия `eq` и возвращает заданный ответ.
+- `Timecodes.test.js` импортирует функции из `Timecodes.jsx` (вместе с React и Mantine) — это работает в среде `node`, потому что компонент при импорте не рисуется.
