@@ -27,7 +27,8 @@ function errorText(error, action) {
   if (!error?.code || error?.message?.includes('Failed to fetch')) {
     return `Не удалось ${action}: нет связи с сервером. Проверьте интернет и попробуйте ещё раз.`;
   }
-  if (error.code === 'PGRST301' || error.code === '42501' || error.status === 401) {
+  // 401 — вход устарел или его нет. Номер ответа supabase-js отдаёт рядом с ошибкой (status), run() его добавляет.
+  if (['PGRST301', 'PGRST303', '42501'].includes(error.code) || error.status === 401) {
     return `Не удалось ${action}: вход устарел. Обновите страницу и войдите снова.`;
   }
   return `Не удалось ${action}. Попробуйте ещё раз.`;
@@ -35,8 +36,8 @@ function errorText(error, action) {
 
 async function run(action, query) {
   try {
-    const { data, error } = await query;
-    if (error) return { error: errorText(error, action), code: error.code };
+    const { data, error, status } = await query;
+    if (error) return { error: errorText({ ...error, status }, action), code: error.code };
     return { data };
   } catch (e) {
     return { error: errorText(e, action) };

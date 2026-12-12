@@ -20,7 +20,8 @@
 | Файл | Ответственность |
 |---|---|
 | `index.html` | HTML-оболочка, шрифты Google Fonts, заголовок вкладки, корень `#root` |
-| `vite.config.js` | Vite + плагин React; порт 5174; настройка Vitest (`test`: среда `node`, файлы `src/**/*.test.{js,jsx}`) |
+| `vite.config.js` | Vite + плагин React; порт 5174; настройка Vitest (`test`: среда `node`, файлы `src/**/*.test.{js,jsx}`, подготовка `src/test/setup.js`) |
+| `src/test/setup.js` | Подготовка тестов компонентов (раздел 11) |
 | `.env.example` | шаблон настроек Supabase с пустыми значениями |
 | `sql/schema.sql` | схема базы: таблица `entries`, проверки, триггер `updated_at`, права, политики RLS. Применяется вручную в Supabase → SQL Editor (папка не `supabase/`, чтобы GitHub-интеграция Supabase не применяла её сама) |
 | `src/main.jsx` | Точка входа: `MantineProvider` (тема, светлая схема) → `BrowserRouter` → `App`; стили Mantine в CSS-слое, затем `index.css` |
@@ -142,7 +143,7 @@ RLS включён, четыре политики для `authenticated` (select
 | `updateEntry(id, { rating, thoughts, timecodes })` | `update` **только этих трёх полей**; 0 строк → «запись не найдена» |
 | `deleteEntry(id)` | `delete … select id`; 0 строк → «запись не найдена» |
 
-Ошибки: нет ответа / `Failed to fetch` → «нет связи с сервером…»; `401` / `42501` / `PGRST301` → «вход устарел, обновите страницу»; остальное → «Попробуйте ещё раз».
+Ошибки: нет ответа / `Failed to fetch` → «нет связи с сервером…»; ответ `401` или коды `42501` / `PGRST301` / `PGRST303` → «вход устарел, обновите страницу»; остальное → «Попробуйте ещё раз». Номер ответа (`status`) supabase-js отдаёт рядом с ошибкой, а не внутри неё, — `run()` передаёт его в `errorText`.
 
 ### 6.2. `src/lib/auth.js`
 
@@ -213,15 +214,17 @@ RLS включён, четыре политики для `authenticated` (select
 
 ## 11. Автотесты
 
-- **Vitest 3**, команда `npm test` (`vitest run`, один прогон). Среда `node` — без браузера; к Supabase и YouTube тесты не обращаются.
+- **Vitest 3**, команда `npm test` (`vitest run`, один прогон). По умолчанию среда `node` — без браузера; тест страницы записи включает имитацию браузера пометкой `// @vitest-environment jsdom` в первой строке. К Supabase и YouTube тесты не обращаются.
+- Тесты компонентов: `jsdom`, `@testing-library/react` (рисует страницу, ищет элементы по тексту и подписям), `@testing-library/user-event` (клики, ввод, клавиши), `@testing-library/jest-dom` (проверки `toBeDisabled`, `toBeChecked` и т.п.). Подготовка — `src/test/setup.js` (`setupFiles` в `vite.config.js`): подключает `jest-dom`, очищает страницу после каждого теста и добавляет в jsdom `matchMedia`, `ResizeObserver`, `scrollIntoView` для Mantine; в среде `node` ничего не делает.
 - Файлы `*.test.js` лежат рядом с проверяемым кодом:
 
 | Файл | Что проверяет |
 |---|---|
 | `src/lib/youtube.test.js` | `parseVideoId`: варианты ссылок (`watch`, `youtu.be`, `shorts`, `embed`, `live`, `m.`, `music.`, без `https://`, с `&t=`) → id; пустая строка, слово, Vimeo, поддельный и похожий домен, id из 10/12 символов, канал, `javascript:` → `null` |
 | `src/components/Timecodes.test.js` | `parseTime` / `formatTime` в обе стороны; неверное время → `null`; `finalizeTimecodes`: сортировка, отбрасывание пустых строк, одинаковое время, `{ ok: false }` при ошибке |
-| `src/lib/auth.test.js` | `validateCredentials`: регистрация (имя 2–30, почта, пароль ≥ 8, границы) и вход (пароль не пустой) |
-| `src/lib/storage.test.js` | `updateEntry`: в `update` уходят ровно `rating`, `thoughts`, `timecodes`, даже если передать лишние поля; фильтр по `id`; перевод ответа (`fromRow`); 0 строк → «запись не найдена» |
+| `src/lib/auth.test.js` | `validateCredentials`: регистрация (имя 2–30, почта, пароль ≥ 8, границы) и вход (пароль не пустой); `signIn` / `signUp`: коды ошибок Supabase Auth → русские тексты, нет сети, исключение, `needsConfirm`, имя из почты, обрезка пробелов |
+| `src/pages/EntryPage.test.jsx` | Страница записи в `MantineProvider env="test"` (без анимаций и порталов) + `MemoryRouter` + `UserContext`; `storage.js` и `fetchVideoInfo` — `vi.fn()`. Кнопка «Сохранить»: неактивна без оценки (подсказка, `createEntry` не вызывается), активна после выбора, отправка и переход на `/`, «Сохраняем…» и защита от второго нажатия, активна у сохранённой записи, ошибка сервера не теряет введённое. Окно «Уйти без сохранения?» (`hasChanges`): без правок / возврат прежних значений / пустая строка тайм-кода / новое видео без правок — уход сразу; оценка или мысли изменены — окно; «Остаться», Escape, «Уйти» |
+| `src/lib/storage.test.js` | `createEntry`: что уходит в `insert` (без `user_id`), `23505` → «уже есть в библиотеке»; нет сети и исключение для всех пяти функций → «нет связи»; `401` с `42501` / `PGRST301` / `PGRST303` → «вход устарел»; `updateEntry`: в `update` ровно `rating`, `thoughts`, `timecodes`, 0 строк → «запись не найдена»; `getEntry`: кривой id → `null` без запроса, не найдено → `null` |
 
-- Заглушки: `vi.mock('./supabase.js')` — в `auth.test.js` клиент `null`, в `storage.test.js` объект, который запоминает таблицу, переданные в `update` поля и условия `eq` и возвращает заданный ответ.
+- Заглушки: `vi.mock('./supabase.js')`. В `auth.test.js` — `auth.signInWithPassword` / `auth.signUp`, которые запоминают аргументы и отдают заданный `{ data, error }` или бросают исключение. В `storage.test.js` — цепочка `from → insert/update/delete/select → eq/order → single/maybeSingle/await`, которая записывает все вызовы и отдаёт ответ в форме supabase-js: `{ data, error: { code, message }, status }`.
 - `Timecodes.test.js` импортирует функции из `Timecodes.jsx` (вместе с React и Mantine) — это работает в среде `node`, потому что компонент при импорте не рисуется.
