@@ -2,6 +2,7 @@
 # check  — на каждый push и pull request: npm ci, npm test, npm run build.
 # deploy — только при push в main и только после успешной check: публикация на GitHub Pages
 #          https://lizakotikkrutota.github.io/youtube-iceberg/
+# smoke  — только после успешной deploy: Playwright входит тестовым аккаунтом на опубликованный сайт.
 name: CI и публикация
 
 on:
@@ -61,6 +62,9 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    # Адрес опубликованной версии — для задачи smoke
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
     # Одна публикация за раз; новая не прерывает уже идущую
     concurrency:
       group: pages
@@ -69,3 +73,42 @@ jobs:
       - name: Опубликовать
         id: deployment
         uses: actions/deploy-pages@v5
+
+  smoke:
+    name: Smoke-тест опубликованного сайта
+    needs: deploy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Установить зависимости
+        run: npm ci
+
+      - name: Установить браузер Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Smoke-тест
+        run: npm run test:smoke
+        env:
+          # Адрес только что опубликованной версии
+          SMOKE_BASE_URL: ${{ needs.deploy.outputs.page_url }}
+          # Отдельный тестовый аккаунт — секреты репозитория, только на этом шаге
+          SMOKE_TEST_EMAIL: ${{ secrets.SMOKE_TEST_EMAIL }}
+          SMOKE_TEST_PASSWORD: ${{ secrets.SMOKE_TEST_PASSWORD }}
+
+      # Только при падении. Данных входа в отчёте нет: трассировка и видео выключены,
+      # поля перед остановкой теста очищаются, снимок экрана с закрашенными полями (playwright.config.js, e2e/smoke.spec.js).
+      - name: Сохранить отчёт Playwright
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7

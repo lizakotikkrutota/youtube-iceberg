@@ -5,6 +5,11 @@ node_modules/
 dist/
 build/
 coverage/
+
+# Результаты и отчёт Playwright (npm run test:smoke)
+test-results/
+playwright-report/
+blob-report/
 .vite/
 
 # Секреты и локальные настройки (пароли, ключи, адрес базы)

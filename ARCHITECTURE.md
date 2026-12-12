@@ -22,6 +22,7 @@
 | `index.html` | HTML-оболочка, шрифты Google Fonts, заголовок вкладки, корень `#root` |
 | `vite.config.js` | Vite + плагин React; порт 5174; `base`: `/` для `npm run dev`, `/youtube-iceberg/` для сборки; настройка Vitest (`test`: среда `node`, файлы `src/**/*.test.{js,jsx}`, подготовка `src/test/setup.js`) |
 | `src/test/setup.js` | Подготовка тестов компонентов (раздел 11) |
+| `playwright.config.js`, `e2e/smoke.spec.js` | Smoke-тест опубликованного сайта (раздел 13) |
 | `.github/workflows/ci.yml` | GitHub Actions: проверки и публикация на GitHub Pages (раздел 12) |
 | `.env.example` | шаблон настроек Supabase с пустыми значениями |
 | `sql/schema.sql` | схема базы: таблица `entries`, проверки, триггер `updated_at`, права, политики RLS. Применяется вручную в Supabase → SQL Editor (папка не `supabase/`, чтобы GitHub-интеграция Supabase не применяла её сама) |
@@ -235,7 +236,19 @@ RLS включён, четыре политики для `authenticated` (select
 - Файл `.github/workflows/ci.yml`, две задачи:
   - **check** («Тесты и сборка») — на каждый push в любую ветку, на pull request и вручную: Node 24, `npm ci` → `npm test` → `npm run build`. Настройки Supabase для сборки — из секретов репозитория `VITE_SUPABASE_URL` и `VITE_SUPABASE_PUBLISHABLE_KEY` (Settings → Secrets and variables → Actions → Secrets). Без секретов сборка проходит, но сайт показывает сообщение о настройках.
   - **deploy** («Публикация на GitHub Pages») — только при push в `main` и только после успешной check (`needs: check`): check копирует `dist/index.html` в `dist/404.html` и загружает `dist` (`actions/upload-pages-artifact`), deploy публикует (`actions/deploy-pages`, окружение `github-pages`). Одновременно идёт одна публикация (`concurrency: pages`).
+  - **smoke** («Smoke-тест опубликованного сайта») — только после успешной deploy (`needs: deploy`): `npm ci`, `npx playwright install --with-deps chromium`, `npm run test:smoke` (раздел 13). Адрес опубликованной версии передаётся из deploy (`outputs.page_url` → `SMOKE_BASE_URL`). `SMOKE_TEST_EMAIL` и `SMOKE_TEST_PASSWORD` — секреты репозитория, подключены только к шагу «Smoke-тест». Задача без окружения (`environment`), поэтому секреты должны быть на уровне репозитория, а не окружения `github-pages`. При падении отчёт `playwright-report/` сохраняется артефактом запуска `playwright-report` на 7 дней.
 - Адрес: https://lizakotikkrutota.github.io/youtube-iceberg/. В Settings → Pages выбран Source: GitHub Actions.
 - Подпапка: `base: '/youtube-iceberg/'` только при сборке — пути к скриптам, стилям и `favicon.svg` в `index.html` получают префикс; `BrowserRouter basename={import.meta.env.BASE_URL}` — роутер понимает адреса вида `/youtube-iceberg/entry/...`, а ссылки в коде остаются `/` и `/entry/...`. В `npm run dev` `BASE_URL` = `/`, адрес http://localhost:5174 прежний.
 - Обновление `/entry/...`: GitHub Pages не знает маршрутов приложения и отдаёт на них `404.html` — это копия `index.html`, так что открывается приложение и роутер показывает нужную страницу. Код ответа при этом 404 (пользователю не виден; учитывать в автоматических проверках). `vite preview` так себя не ведёт — он сам отдаёт `index.html` на любой адрес.
+
+## 13. Smoke-тест (Playwright)
+
+- `@playwright/test` (devDependencies), браузер Chromium ставится один раз: `npx playwright install chromium`. Запуск: `npm run test:smoke` (`playwright test`). Vitest папку `e2e/` не трогает (`include` — только `src/`).
+- `playwright.config.js`: тесты в `e2e/`, адрес — `SMOKE_BASE_URL` или https://lizakotikkrutota.github.io/youtube-iceberg/; только Chromium, без повторов; отчёты `list` (терминал) и `html` (`playwright-report/`, открыть: `npx playwright show-report`). Переменные читаются из `.env.local` (`process.loadEnvFile`), уже заданные в окружении не перезаписываются.
+- `e2e/smoke.spec.js`, один тест из подписанных шагов: «Открыть сайт» (код 200 у главной, экран «Вход») → «Войти тестовым аккаунтом» → «Проверить, что открылась библиотека» (заголовок «Библиотека», кнопка «Выйти») → «Обновить страницу» → «Проверить, что пользователь всё ещё в библиотеке». Записи не создаются. Прямой адрес `/entry/...` не открывается: GitHub Pages отдаёт его с кодом 404 (раздел 12), его код ответа проверять нельзя.
+- Отдельный тестовый аккаунт: `SMOKE_TEST_EMAIL`, `SMOKE_TEST_PASSWORD` — только из окружения / `.env.local`, в коде и отчётах их нет. Защита от утечки:
+  - трассировка, видео и встроенные снимки выключены; поля заполняются через `evaluate` (у обычного `fill` значение может попасть в название шага отчёта);
+  - Playwright при падении сохраняет текст страницы в `error-context.md` вместе со значениями полей: снимок при завершении выключен (`PLAYWRIGHT_NO_COPY_PROMPT` в конфиге), а снимок, который прикладывает неудачный `expect(...)`, обходится — пока поля входа заполнены, результат входа ждётся через `locator.or(...).waitFor()`, и при ошибке поля очищаются до остановки теста;
+  - при падении тест сам делает снимок экрана с очищенными и закрашенными полями.
+  - Проверено поиском по `test-results/` и распакованному HTML-отчёту: при успехе, при падении на последнем шаге и при неверном пароле почты и пароля там нет.
 

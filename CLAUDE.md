@@ -9,6 +9,7 @@
 - `npm run dev` — dev-сервер на http://localhost:5174 (порт закреплён; 5173 занят)
 - `npm run build` — проверить сборку
 - `npm test` — автотесты (Vitest), файлы `src/**/*.test.js(x)`; страница записи — в имитации браузера (jsdom + Testing Library)
+- `npm run test:smoke` — smoke-тест Playwright по опубликованному сайту (`e2e/`): вход тестовым аккаунтом из `SMOKE_TEST_EMAIL` / `SMOKE_TEST_PASSWORD` в `.env.local`. Один раз перед первым запуском: `npx playwright install chromium`
 - Без заполненного `.env.local` приложение показывает сообщение о настройках вместо экрана входа.
 
 ## Правила проекта
@@ -29,7 +30,7 @@
 ## Текущие цели (срок — 13 декабря 2026)
 1. **Автотесты (Vitest):** важное действие основного сценария + пограничный случай или ошибка.
 2. **GitHub Actions:** тесты и сборка на каждый push; после успешных проверок — публикация на GitHub Pages: https://lizakotikkrutota.github.io/youtube-iceberg/
-3. **Smoke-тест в Playwright** по публичному адресу — отдельной задачей после деплоя.
+3. **Smoke-тест в Playwright** по публичному адресу — `npm run test:smoke`; в GitHub Actions — задача smoke после публикации.
 4. **Аудит безопасности** и **README.md** с запуском проекта и тестов.
 
 ## Архив (если пользователь попросит собрать)
