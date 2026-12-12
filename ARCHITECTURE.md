@@ -126,7 +126,7 @@ entries    1 ──── * timecode     (вложены в entries.timecodes)
 | Роль | Права на `entries` |
 |---|---|
 | `anon` (гость) | никаких (`revoke all`) → `permission denied`, HTTP 401 |
-| `authenticated` | `select`, `delete`; `insert` только колонок `video_id, title, author, rating, thoughts, timecodes, created_at`; `update` только `rating, thoughts, timecodes` |
+| `authenticated` | `select`, `delete`; `insert` только колонок `video_id, title, author, rating, thoughts, timecodes` (`created_at` и `updated_at` ставит сервер); `update` только `rating, thoughts, timecodes` |
 
 RLS включён, четыре политики для `authenticated` (select / insert / update / delete) с условием `(select auth.uid()) = user_id`; у update — и `using`, и `with check`. Итог: пользователь видит и меняет только свои строки, не может указать чужой `user_id`, сменить владельца, видео, название и дату создания. Функцию `timecodes_valid` гость вызвать не может, `set_updated_at` не может вызвать никто напрямую.
 
@@ -179,7 +179,7 @@ RLS включён, четыре политики для `authenticated` (select
 
 **Выход.** «ВЫЙТИ» → `signOut` → экран входа. Аккаунт и записи остаются на сервере.
 
-**Тайм-коды → YouTube.** «▶» — ссылка `https://www.youtube.com/watch?v=<videoId>&t=<time>s` с `target="yt-<videoId>"` (все коды записи открываются в одной вкладке). Встроенного плеера нет. «Открыть на YouTube ↗» — та же ссылка без `t`, `target="_blank"`.
+**Тайм-коды → YouTube.** «▶» — ссылка `https://www.youtube.com/watch?v=<videoId>&t=<time>s` с `target="yt-<videoId>"` и `rel="noopener noreferrer"` (вкладка YouTube не получает доступа к странице приложения). Задумано, что все коды записи открываются в одной вкладке, но YouTube отвечает заголовком `Cross-Origin-Opener-Policy`, и браузер на деле открывает каждый раз новую вкладку — так было и до `rel` (проверено 2026-12-13, docs/SECURITY_AUDIT.md). Встроенного плеера нет. «Открыть на YouTube ↗» — та же ссылка без `t`, `target="_blank"`, `rel="noreferrer"`.
 
 ## 8. Валидация
 
@@ -204,6 +204,7 @@ RLS включён, четыре политики для `authenticated` (select
 - Записи старой версии в localStorage не переносятся на сервер.
 - Схема применяется вручную; повторный запуск `sql/schema.sql` даёт «already exists» (файл выполняется одной транзакцией, поэтому ничего не ломает).
 - Логика времени тайм-кодов живёт в `Timecodes.jsx`, а не в `src/lib/`.
+- Аудит безопасности, принятые и известные риски — [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md).
 
 ## 10. Как проверить хранение
 

@@ -69,7 +69,8 @@ create trigger entries_set_updated_at
 revoke all on table public.entries from public, anon, authenticated;
 
 grant select, delete on table public.entries to authenticated;
-grant insert (video_id, title, author, rating, thoughts, timecodes, created_at)
+-- created_at и updated_at ставит сервер: клиенту эти колонки при добавлении недоступны
+grant insert (video_id, title, author, rating, thoughts, timecodes)
   on table public.entries to authenticated;
 grant update (rating, thoughts, timecodes)
   on table public.entries to authenticated;

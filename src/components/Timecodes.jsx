@@ -128,6 +128,7 @@ export default function Timecodes({ rows, onChange, videoId, showErrors }) {
                     className="btn btn--secondary tc-play"
                     href={`${videoUrl(videoId)}&t=${time}s`}
                     target={`yt-${videoId}`}
+                    rel="noopener noreferrer"
                     aria-label={`Открыть видео на YouTube с ${label}`}
                     title={`Открыть с ${label}`}
                   />

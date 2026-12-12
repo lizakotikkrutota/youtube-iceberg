@@ -119,8 +119,8 @@ describe('signIn — тексты ошибок входа (п. 11)', () => {
   });
 
   test('у аккаунта нет имени → имя берётся из почты до @', async () => {
-    auth.result = { data: { user: { id: 'u-2', email: 'liza@mail.ru', user_metadata: {} }, session: {} }, error: null };
-    expect(await signIn('liza@mail.ru', 'secret12')).toEqual({ user: { id: 'u-2', name: 'liza', email: 'liza@mail.ru' } });
+    auth.result = { data: { user: { id: 'u-2', email: 'liza@example.com', user_metadata: {} }, session: {} }, error: null };
+    expect(await signIn('liza@example.com', 'secret12')).toEqual({ user: { id: 'u-2', name: 'liza', email: 'liza@example.com' } });
   });
 });
 
